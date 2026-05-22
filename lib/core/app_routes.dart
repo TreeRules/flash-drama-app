@@ -1,0 +1,94 @@
+import 'package:flutter/material.dart';
+
+import '../models/drama_model.dart';
+import '../pages/category_page.dart';
+import '../pages/drama_detail_page.dart';
+import '../pages/main_shell_page.dart';
+import '../pages/play_page.dart';
+import '../pages/profile_page.dart';
+import '../pages/search_page.dart';
+import '../pages/splash_page.dart';
+
+class AppRoutes {
+  AppRoutes._();
+
+  static const String home = '/';
+  static const String splash = '/splash';
+  static const String category = '/category';
+  static const String detail = '/detail';
+  static const String play = '/play';
+  static const String profile = '/profile';
+  static const String search = '/search';
+
+  static Route<dynamic> onGenerateRoute(RouteSettings settings) {
+    switch (settings.name) {
+      case splash:
+        return MaterialPageRoute(builder: (_) => const SplashPage());
+      case home:
+        return MaterialPageRoute(builder: (_) => const MainShellPage());
+      case category:
+        return MaterialPageRoute(builder: (_) => const CategoryPage());
+      case search:
+        return MaterialPageRoute(builder: (_) => const SearchPage());
+      case detail:
+        final args = settings.arguments;
+        return MaterialPageRoute(
+          builder: (_) => DramaDetailPage(
+            args: args is DramaDetailPageArgs
+                ? args
+                : const DramaDetailPageArgs(dramaId: 0),
+          ),
+        );
+      case play:
+        final args = settings.arguments;
+        return MaterialPageRoute(
+          builder: (_) => PlayPage(
+            args: args is PlayPageArgs ? args : const PlayPageArgs(dramaId: 0),
+          ),
+        );
+      case profile:
+        return MaterialPageRoute(builder: (_) => const ProfilePage());
+      default:
+        return MaterialPageRoute(builder: (_) => const MainShellPage());
+    }
+  }
+
+  static Future<T?> push<T>(
+    BuildContext context,
+    String routeName, {
+    Object? arguments,
+  }) {
+    return Navigator.of(context).pushNamed<T>(routeName, arguments: arguments);
+  }
+
+  static Future<T?> toPlay<T>(
+    BuildContext context, {
+    required int dramaId,
+    int? episodeId,
+  }) {
+    return push<T>(
+      context,
+      play,
+      arguments: PlayPageArgs(dramaId: dramaId, episodeId: episodeId),
+    );
+  }
+
+  static Future<T?> toDetail<T>(
+    BuildContext context, {
+    required int dramaId,
+    DramaModel? initialDrama,
+  }) {
+    return push<T>(
+      context,
+      detail,
+      arguments: DramaDetailPageArgs(
+        dramaId: dramaId,
+        initialDrama: initialDrama,
+      ),
+    );
+  }
+
+  static void back<T>(BuildContext context, [T? result]) {
+    Navigator.of(context).pop<T>(result);
+  }
+}
