@@ -1,14 +1,23 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../api/drama_api.dart';
 import '../core/constants/app_theme.dart';
 import '../models/drama_model.dart';
+import '../models/episode_model.dart';
 import '../providers/drama_provider.dart';
+import '../providers/favorite_provider.dart';
+import '../providers/history_provider.dart';
+import '../providers/like_provider.dart';
 import '../utils/data_converter.dart';
 import '../utils/toast_util.dart';
+import '../widgets/empty_view.dart';
+import '../widgets/loading_view.dart';
 import '../widgets/network_image_view.dart';
+import '../widgets/player_layout.dart';
 
 class VideoFeedPage extends StatefulWidget {
   const VideoFeedPage({super.key, this.active = true});
@@ -22,44 +31,21 @@ class VideoFeedPage extends StatefulWidget {
 class _VideoFeedPageState extends State<VideoFeedPage> {
   int _index = 0;
   bool _playing = true;
-  bool _liked = false;
   bool _muted = false;
   double _speed = 1;
   int _progress = 45;
+  PlayerSeekProgress _seekProgress = const PlayerSeekProgress.hidden();
+  final PlayerSeekController _seekController = PlayerSeekController();
   Timer? _timer;
-
-  static const _fallback = [
-    DramaModel(
-      id: 1,
-      title: '总裁的伪装恋人',
-      summary: '她奉命潜入集团，却被一纸合约卷进高能反转。',
-      coverUrl:
-          'https://images.unsplash.com/photo-1544005313-94ddf0286df2?q=80&w=900&auto=format&fit=crop',
-      playCount: 235000,
-      heatScore: 45000,
-      publishedEpisodeCount: 24,
-    ),
-    DramaModel(
-      id: 2,
-      title: '复仇女王归来',
-      summary: '重生归来，她要拿回属于自己的一切。',
-      coverUrl:
-          'https://images.unsplash.com/photo-1533928214318-f2f65a19363d?q=80&w=900&auto=format&fit=crop',
-      playCount: 310000,
-      heatScore: 92000,
-      publishedEpisodeCount: 32,
-    ),
-    DramaModel(
-      id: 3,
-      title: '演员高小安前传',
-      summary: '都市名利场里，一个隐藏身份的演员突然爆红。',
-      coverUrl:
-          'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?q=80&w=900&auto=format&fit=crop',
-      playCount: 189000,
-      heatScore: 38000,
-      publishedEpisodeCount: 18,
-    ),
-  ];
+  int _watchSeconds = 0;
+  bool _rewardShown = false;
+  final Map<int, String> _playUrls = {};
+  final Map<int, int> _playEpisodeIds = {};
+  final Map<int, int> _selectedEpisodeIds = {};
+  final Map<int, int> _selectedEpisodeNos = {};
+  final Map<int, List<EpisodeModel>> _episodeCache = {};
+  final Set<String> _loadingPlayUrls = {};
+  final Set<String> _recordedHistoryKeys = {};
 
   @override
   void initState() {
@@ -70,17 +56,18 @@ class _VideoFeedPageState extends State<VideoFeedPage> {
         provider.loadInitial();
       }
     });
-    _timer = Timer.periodic(const Duration(milliseconds: 1500), (_) {
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!widget.active || !_playing || !mounted) {
         return;
       }
       setState(() {
-        _progress += 5;
-        if (_progress >= 100) {
-          _progress = 0;
-          ToastUtil.show('观看满 30 秒，贡献值 +10');
-        }
+        _watchSeconds++;
+        _progress = (_watchSeconds % 30) * 100 ~/ 30;
       });
+      if (!_rewardShown && _watchSeconds >= 20 * 60) {
+        _rewardShown = true;
+        _showGoldRewardToast(context);
+      }
     });
   }
 
@@ -108,160 +95,306 @@ class _VideoFeedPageState extends State<VideoFeedPage> {
     for (final item in list) {
       deduped[item.id] = item;
     }
-    return deduped.values.isEmpty ? _fallback : deduped.values.toList();
+    return deduped.values.toList();
   }
 
-  void _move(int delta, int count) {
-    if (count == 0) {
+  void _ensurePlayable(DramaModel drama) {
+    final episodeId = _currentEpisodeId(drama);
+    final loadingKey = '${drama.id}:$episodeId';
+    if (drama.id <= 0 ||
+        episodeId <= 0 ||
+        (_playEpisodeIds[drama.id] == episodeId &&
+            _playUrls.containsKey(drama.id)) ||
+        _loadingPlayUrls.contains(loadingKey)) {
       return;
     }
-    final next = (_index + delta).clamp(0, count - 1).toInt();
-    if (next == _index) {
-      ToastUtil.show(delta > 0 ? '已经是今日最后一条推荐' : '已经是第一条推荐');
+
+    _loadingPlayUrls.add(loadingKey);
+    DramaApi.fetchEpisodePlay(dramaId: drama.id, episodeId: episodeId)
+        .then((episode) {
+          if (!mounted) {
+            return;
+          }
+          setState(() {
+            _playUrls[drama.id] = episode.playableUrl;
+            _playEpisodeIds[drama.id] = episodeId;
+            _loadingPlayUrls.remove(loadingKey);
+          });
+          _recordHistory(drama, episode);
+        })
+        .catchError((_) {
+          if (!mounted) {
+            return;
+          }
+          setState(() => _loadingPlayUrls.remove(loadingKey));
+        });
+  }
+
+  int _currentEpisodeId(DramaModel drama) {
+    return _selectedEpisodeIds[drama.id] ?? drama.firstEpisodeId;
+  }
+
+  int _currentEpisodeNo(DramaModel drama) {
+    final selected = _selectedEpisodeNos[drama.id];
+    if (selected != null && selected > 0) {
+      return selected;
+    }
+    return drama.firstEpisodeNo > 0 ? drama.firstEpisodeNo : 1;
+  }
+
+  Future<List<EpisodeModel>> _loadEpisodes(DramaModel drama) async {
+    final cached = _episodeCache[drama.id];
+    if (cached != null) {
+      return cached;
+    }
+    final detail = await DramaApi.fetchDetail(drama.id);
+    final episodes = detail.episodes.isNotEmpty
+        ? detail.episodes
+        : await DramaApi.fetchEpisodes(drama.id);
+    _episodeCache[drama.id] = episodes;
+    return episodes;
+  }
+
+  Future<void> _selectEpisode(DramaModel drama, EpisodeModel episode) async {
+    if (episode.id <= 0) {
       return;
     }
+    final episodeNo = episode.episodeNo > 0 ? episode.episodeNo : 1;
     setState(() {
-      _index = next;
-      _liked = false;
+      _selectedEpisodeIds[drama.id] = episode.id;
+      _selectedEpisodeNos[drama.id] = episodeNo;
       _progress = 0;
+      _seekProgress = const PlayerSeekProgress.hidden();
       _playing = true;
     });
-    ToastUtil.show(delta > 0 ? '已切换下一集' : '已返回上一集');
+    try {
+      final playable = await DramaApi.fetchEpisodePlay(
+        dramaId: drama.id,
+        episodeId: episode.id,
+      );
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _playUrls[drama.id] = playable.playableUrl;
+        _playEpisodeIds[drama.id] = episode.id;
+      });
+      _recordHistory(drama, playable.id > 0 ? playable : episode);
+    } catch (_) {
+      ToastUtil.show('切换剧集失败，请稍后重试');
+    }
+  }
+
+  void _recordHistory(DramaModel drama, EpisodeModel episode) {
+    final episodeId = episode.id > 0 ? episode.id : _currentEpisodeId(drama);
+    if (!mounted || drama.id <= 0 || episodeId <= 0) {
+      return;
+    }
+    final key = '${drama.id}:$episodeId';
+    if (_recordedHistoryKeys.contains(key)) {
+      return;
+    }
+    _recordedHistoryKeys.add(key);
+    final safeEpisode = episode.id > 0
+        ? episode
+        : EpisodeModel(
+            id: episodeId,
+            dramaId: drama.id,
+            episodeNo: _currentEpisodeNo(drama),
+          );
+    context.read<HistoryProvider>().recordWatched(
+      drama: drama,
+      episode: safeEpisode,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: Consumer<DramaProvider>(
-        builder: (context, provider, _) {
-          final items = _feedItems(provider);
-          final safeIndex = _index.clamp(0, items.length - 1).toInt();
-          final drama = items[safeIndex];
-          return GestureDetector(
-            onTap: () => setState(() => _playing = !_playing),
-            onVerticalDragEnd: (details) {
-              final velocity = details.primaryVelocity ?? 0;
-              if (velocity < -120) {
-                _move(1, items.length);
-              } else if (velocity > 120) {
-                _move(-1, items.length);
-              }
-            },
-            child: Container(
-              color: Colors.black,
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: NetworkImageView(
-                      url: drama.horizontalCoverUrl.isNotEmpty
-                          ? drama.horizontalCoverUrl
-                          : drama.coverUrl,
-                      borderRadius: 0,
-                      fit: BoxFit.cover,
-                    ),
-                  ),
-                  Positioned.fill(
-                    child: Container(
-                      decoration: const BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Colors.black54,
-                            Colors.transparent,
-                            Colors.black87,
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  SafeArea(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 12, 18, 88),
-                      child: Column(
-                        children: [
-                          _VideoHeader(
-                            speed: _speed,
-                            muted: _muted,
-                            onSpeed: (value) => setState(() => _speed = value),
-                            onMuted: () {
-                              setState(() => _muted = !_muted);
-                              ToastUtil.show(_muted ? '静音已取消' : '静音已开启');
-                            },
-                          ),
-                          const Spacer(),
-                          if (!_playing)
-                            Container(
-                              width: 70,
-                              height: 70,
-                              decoration: BoxDecoration(
-                                color: AppTheme.brandRed.withValues(
-                                  alpha: 0.86,
-                                ),
-                                shape: BoxShape.circle,
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: AppTheme.brandRed.withValues(
-                                      alpha: 0.42,
-                                    ),
-                                    blurRadius: 22,
-                                  ),
-                                ],
-                              ),
-                              child: const Icon(
-                                Icons.play_arrow_rounded,
-                                color: Colors.white,
-                                size: 42,
-                              ),
-                            ),
-                          const Spacer(),
-                          Transform.translate(
-                            offset: const Offset(0, 42),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                Expanded(
-                                  child: _VideoText(
-                                    drama: drama,
-                                    speed: _speed,
-                                  ),
-                                ),
-                                const SizedBox(width: 16),
-                                _ActionRail(
-                                  liked: _liked,
-                                  progress: _progress,
-                                  drama: drama,
-                                  onLike: () {
-                                    setState(() => _liked = !_liked);
-                                    ToastUtil.show(
-                                      _liked ? '取消点赞' : '收到点赞，贡献值 +1',
-                                    );
-                                  },
-                                  onComment: () => _showComments(context),
-                                  onShare: () => ToastUtil.show('分享海报已生成'),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 76,
-                    child: _EpisodeEntrance(
-                      total: 45,
-                      onTap: () => _showEpisodes(context, drama),
-                    ),
-                  ),
-                ],
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light.copyWith(
+        statusBarColor: Colors.transparent,
+        systemNavigationBarColor: Colors.black,
+      ),
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        body: Consumer<DramaProvider>(
+          builder: (context, provider, _) {
+            final items = _feedItems(provider);
+            if (provider.loading && items.isEmpty) {
+              return const LoadingView(message: '姝ｅ湪璇诲彇鐭墽');
+            }
+            if (items.isEmpty) {
+              return EmptyView(onRetry: () => provider.loadInitial());
+            }
+            return PageView.builder(
+              scrollDirection: Axis.vertical,
+              itemCount: items.length,
+              onPageChanged: (index) {
+                setState(() {
+                  _index = index;
+                  _progress = 0;
+                  _seekProgress = const PlayerSeekProgress.hidden();
+                  _playing = true;
+                });
+              },
+              itemBuilder: (context, index) {
+                final drama = items[index];
+                _ensurePlayable(drama);
+                return _buildFeedItem(context, drama, index == _index);
+              },
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFeedItem(
+    BuildContext context,
+    DramaModel drama,
+    bool isCurrent,
+  ) {
+    final coverUrl = drama.horizontalCoverUrl.isNotEmpty
+        ? drama.horizontalCoverUrl
+        : drama.coverUrl;
+    final bottomBarHeight = 42.0;
+    final episodeTopOffset = bottomBarHeight + 54;
+    final infoBottom = episodeTopOffset + 4;
+    final liked = context.watch<LikeProvider>().isLiked(drama.id);
+    final favorited = context.watch<FavoriteProvider>().isFavorite(drama.id);
+    final currentNo = _currentEpisodeNo(drama);
+    final seeking = isCurrent && _seekProgress.dragging;
+    return GestureDetector(
+      onTap: () {
+        if (_playing) {
+          setState(() => _playing = false);
+        }
+      },
+      child: Container(
+        color: Colors.black,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: PlayerLayout(
+                playUrl: _playUrls[drama.id] ?? '',
+                coverUrl: coverUrl,
+                title: drama.displayTitle,
+                aspectRatio: 9 / 16,
+                playing: _playing && widget.active && isCurrent,
+                playbackSpeed: _speed,
+                seekController: isCurrent ? _seekController : null,
+                onSeekProgressChanged: isCurrent
+                    ? (progress) {
+                        if (mounted) {
+                          setState(() => _seekProgress = progress);
+                        }
+                      }
+                    : null,
+                onEnded: isCurrent ? () => _playNextEpisode(drama) : null,
               ),
             ),
-          );
-        },
+            Positioned.fill(
+              child: IgnorePointer(
+                child: Container(
+                  decoration: const BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.black54,
+                        Colors.transparent,
+                        Colors.black87,
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            if (!seeking)
+              Positioned(
+                left: 18,
+                right: 18,
+                top: MediaQuery.of(context).padding.top + 12,
+                child: _VideoHeader(
+                  speed: _speed,
+                  muted: _muted,
+                  onSpeed: (value) => setState(() => _speed = value),
+                  onMuted: () {
+                    setState(() => _muted = !_muted);
+                    ToastUtil.show(_muted ? '静音已取消' : '静音已开启');
+                  },
+                ),
+              ),
+            if (!_playing && isCurrent && !seeking)
+              Center(
+                child: GestureDetector(
+                  onTap: () => setState(() => _playing = true),
+                  child: Container(
+                    width: 70,
+                    height: 70,
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.28),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.72),
+                        width: 1.4,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.26),
+                          blurRadius: 18,
+                        ),
+                      ],
+                    ),
+                    child: const Icon(
+                      Icons.play_arrow_rounded,
+                      color: Colors.white,
+                      size: 42,
+                    ),
+                  ),
+                ),
+              ),
+            if (!seeking)
+              Positioned(
+                left: 18,
+                right: 18,
+                bottom: infoBottom,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: _VideoText(drama: drama, episodeNo: currentNo),
+                    ),
+                    const SizedBox(width: 16),
+                    _ActionRail(
+                      liked: liked,
+                      progress: _progress,
+                      drama: drama,
+                      favorited: favorited,
+                      onLike: () => context.read<LikeProvider>().toggle(drama),
+                      onFavorite: () =>
+                          context.read<FavoriteProvider>().toggle(drama),
+                      onComment: () => _showComments(context),
+                      onShare: () => ToastUtil.show('分享海报已生成'),
+                    ),
+                  ],
+                ),
+              ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: bottomBarHeight,
+              child: _EpisodeEntrance(
+                total: drama.displayEpisodeCount,
+                seekProgress: isCurrent
+                    ? _seekProgress
+                    : const PlayerSeekProgress.hidden(),
+                seekController: isCurrent ? _seekController : null,
+                onTap: () => _showEpisodes(context, drama),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -287,8 +420,65 @@ class _VideoFeedPageState extends State<VideoFeedPage> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (_) => _EpisodeSheet(drama: drama, total: 45),
+      builder: (_) => FutureBuilder<List<EpisodeModel>>(
+        future: _loadEpisodes(drama),
+        builder: (context, snapshot) {
+          if (!snapshot.hasData) {
+            return SizedBox(
+              height: MediaQuery.of(context).size.height * 0.34,
+              child: const Center(
+                child: CircularProgressIndicator(color: AppTheme.brandGold),
+              ),
+            );
+          }
+          final episodes = snapshot.data ?? const <EpisodeModel>[];
+          return _EpisodeSheet(
+            drama: drama,
+            total: drama.displayEpisodeCount,
+            episodes: episodes,
+            selectedEpisodeNo: _currentEpisodeNo(drama),
+            onEpisodeSelected: (episode) => _selectEpisode(drama, episode),
+          );
+        },
+      ),
     );
+  }
+
+  Future<void> _playNextEpisode(DramaModel drama) async {
+    final episodes = await _loadEpisodes(drama);
+    if (!mounted || episodes.isEmpty) {
+      return;
+    }
+    final currentId = _currentEpisodeId(drama);
+    var index = episodes.indexWhere((episode) => episode.id == currentId);
+    if (index < 0) {
+      final currentNo = _currentEpisodeNo(drama);
+      index = episodes.indexWhere((episode) => episode.episodeNo == currentNo);
+    }
+    final nextIndex = index + 1;
+    if (nextIndex <= 0 || nextIndex >= episodes.length) {
+      return;
+    }
+    await _selectEpisode(drama, episodes[nextIndex]);
+  }
+
+  void _showGoldRewardToast(BuildContext context) {
+    final overlay = Overlay.of(context);
+    late final OverlayEntry entry;
+    entry = OverlayEntry(
+      builder: (context) => Positioned(
+        top: MediaQuery.of(context).padding.top + 14,
+        left: 22,
+        right: 22,
+        child: _GoldRewardBanner(onClose: () => entry.remove()),
+      ),
+    );
+    overlay.insert(entry);
+    Future.delayed(const Duration(seconds: 3), () {
+      if (entry.mounted) {
+        entry.remove();
+      }
+    });
   }
 }
 
@@ -359,56 +549,127 @@ class _VideoHeader extends StatelessWidget {
 }
 
 class _EpisodeEntrance extends StatelessWidget {
-  const _EpisodeEntrance({required this.total, required this.onTap});
+  const _EpisodeEntrance({
+    required this.total,
+    required this.seekProgress,
+    required this.seekController,
+    required this.onTap,
+  });
 
   final int total;
+  final PlayerSeekProgress seekProgress;
+  final PlayerSeekController? seekController;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        height: 54,
-        padding: const EdgeInsets.symmetric(horizontal: 18),
-        decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: 0.34),
-          border: Border(
-            top: BorderSide(color: Colors.white.withValues(alpha: 0.12)),
-            bottom: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+    final dragging = seekProgress.dragging;
+    return SizedBox(
+      height: dragging ? 32 : 54,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (!dragging)
+            Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.34),
+                    border: Border(
+                      top: BorderSide(
+                        color: Colors.white.withValues(alpha: 0.12),
+                      ),
+                    ),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x66000000),
+                        blurRadius: 18,
+                        offset: Offset(0, 8),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.playlist_play,
+                        color: AppTheme.brandGold,
+                      ),
+                      const SizedBox(width: 8),
+                      const Text(
+                        '全集播放',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '$total集',
+                        style: const TextStyle(
+                          color: AppTheme.textSecondary,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const Spacer(),
+                      const Icon(
+                        Icons.keyboard_arrow_up,
+                        color: Colors.white,
+                        size: 20,
+                      ),
+                    ],
+                  ),
+            ),
+          Positioned.fill(
+            child: PlayerSeekBar(
+              progress: seekProgress,
+              seekController: seekController,
+              onTap: onTap,
+              height: 4,
+            ),
           ),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x66000000),
-              blurRadius: 18,
-              offset: Offset(0, 8),
+        ],
+      ),
+    );
+  }
+}
+
+class _GoldRewardBanner extends StatelessWidget {
+  const _GoldRewardBanner({required this.onClose});
+
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: GestureDetector(
+        onTap: onClose,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [Color(0xFFFFF1B8), Color(0xFFE0A83E)],
             ),
-          ],
-        ),
-        child: Row(
-          children: [
-            const Icon(Icons.playlist_play, color: AppTheme.brandGold),
-            const SizedBox(width: 8),
-            const Text(
-              '全集播放',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 14,
-                fontWeight: FontWeight.w900,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFFFE59A), width: 1.2),
+            boxShadow: [
+              BoxShadow(
+                color: AppTheme.brandGold.withValues(alpha: 0.38),
+                blurRadius: 22,
+                offset: const Offset(0, 8),
               ),
+            ],
+          ),
+          child: const Text(
+            '恭喜获得 10 贡献值！可兑换闪燃币',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: Color(0xFF4B2B05),
+              fontSize: 15,
+              fontWeight: FontWeight.w900,
             ),
-            const SizedBox(width: 8),
-            Text(
-              '$total集',
-              style: const TextStyle(
-                color: AppTheme.textSecondary,
-                fontSize: 12,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            const Spacer(),
-            const Icon(Icons.keyboard_arrow_up, color: Colors.white, size: 20),
-          ],
+          ),
         ),
       ),
     );
@@ -416,10 +677,19 @@ class _EpisodeEntrance extends StatelessWidget {
 }
 
 class _EpisodeSheet extends StatefulWidget {
-  const _EpisodeSheet({required this.drama, required this.total});
+  const _EpisodeSheet({
+    required this.drama,
+    required this.total,
+    required this.episodes,
+    required this.selectedEpisodeNo,
+    required this.onEpisodeSelected,
+  });
 
   final DramaModel drama;
   final int total;
+  final List<EpisodeModel> episodes;
+  final int selectedEpisodeNo;
+  final Future<void> Function(EpisodeModel episode) onEpisodeSelected;
 
   @override
   State<_EpisodeSheet> createState() => _EpisodeSheetState();
@@ -427,7 +697,6 @@ class _EpisodeSheet extends StatefulWidget {
 
 class _EpisodeSheetState extends State<_EpisodeSheet> {
   int _selectedRange = 0;
-  int _selectedEpisode = 1;
 
   List<(int, int)> get _ranges {
     final ranges = <(int, int)>[];
@@ -442,14 +711,22 @@ class _EpisodeSheetState extends State<_EpisodeSheet> {
   Widget build(BuildContext context) {
     final ranges = _ranges;
     final range = ranges[_selectedRange];
-    final episodes = List<int>.generate(
-      range.$2 - range.$1 + 1,
-      (index) => range.$1 + index,
-    );
+    final episodes = widget.episodes
+        .where((episode) {
+          final episodeNo = episode.episodeNo;
+          return episodeNo >= range.$1 && episodeNo <= range.$2;
+        })
+        .toList(growable: false);
+    final visibleEpisodes = episodes.isNotEmpty
+        ? episodes
+        : List<EpisodeModel>.generate(
+            range.$2 - range.$1 + 1,
+            (index) => EpisodeModel(episodeNo: range.$1 + index),
+          );
     return SafeArea(
       top: false,
       child: SizedBox(
-        height: MediaQuery.of(context).size.height * 0.62,
+        height: MediaQuery.of(context).size.height * 0.34,
         child: Column(
           children: [
             const SizedBox(height: 10),
@@ -552,7 +829,7 @@ class _EpisodeSheetState extends State<_EpisodeSheet> {
                   GridView.builder(
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
-                    itemCount: episodes.length,
+                    itemCount: visibleEpisodes.length,
                     gridDelegate:
                         const SliverGridDelegateWithFixedCrossAxisCount(
                           crossAxisCount: 6,
@@ -561,12 +838,18 @@ class _EpisodeSheetState extends State<_EpisodeSheet> {
                           mainAxisExtent: 56,
                         ),
                     itemBuilder: (context, index) {
-                      final episode = episodes[index];
-                      final selected = episode == _selectedEpisode;
+                      final episode = visibleEpisodes[index];
+                      final episodeNo = episode.episodeNo > 0
+                          ? episode.episodeNo
+                          : range.$1 + index;
+                      final selected = episodeNo == widget.selectedEpisodeNo;
                       return GestureDetector(
-                        onTap: () {
-                          setState(() => _selectedEpisode = episode);
-                          ToastUtil.show('播放第 $episode 集');
+                        onTap: () async {
+                          if (episode.id <= 0) {
+                            return;
+                          }
+                          Navigator.pop(context);
+                          await widget.onEpisodeSelected(episode);
                         },
                         child: Container(
                           alignment: Alignment.center,
@@ -577,7 +860,7 @@ class _EpisodeSheetState extends State<_EpisodeSheet> {
                             borderRadius: BorderRadius.circular(9),
                           ),
                           child: Text(
-                            '$episode',
+                            '$episodeNo',
                             style: TextStyle(
                               color: selected
                                   ? const Color(0xFFFF8A00)
@@ -601,13 +884,16 @@ class _EpisodeSheetState extends State<_EpisodeSheet> {
 }
 
 class _VideoText extends StatelessWidget {
-  const _VideoText({required this.drama, required this.speed});
+  const _VideoText({required this.drama, required this.episodeNo});
 
   final DramaModel drama;
-  final double speed;
+  final int episodeNo;
 
   @override
   Widget build(BuildContext context) {
+    final subtitle = drama.summary.isNotEmpty
+        ? drama.summary
+        : '上下滑动切换短剧，点击暂停或继续播放。';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -645,27 +931,10 @@ class _VideoText extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         Text(
-          drama.summary.isNotEmpty ? drama.summary : '上下滑动切换短剧，点击暂停或继续播放。',
+          '第$episodeNo集 $subtitle',
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(color: AppTheme.textSecondary, height: 1.35),
-        ),
-        const SizedBox(height: 10),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.44),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: Colors.white10),
-          ),
-          child: const Text(
-            '[EN] What will happen if this contract gets exposed?',
-            style: TextStyle(
-              color: AppTheme.brandGold,
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
         ),
       ],
     );
@@ -677,7 +946,9 @@ class _ActionRail extends StatelessWidget {
     required this.liked,
     required this.progress,
     required this.drama,
+    required this.favorited,
     required this.onLike,
+    required this.onFavorite,
     required this.onComment,
     required this.onShare,
   });
@@ -685,7 +956,9 @@ class _ActionRail extends StatelessWidget {
   final bool liked;
   final int progress;
   final DramaModel drama;
+  final bool favorited;
   final VoidCallback onLike;
+  final VoidCallback onFavorite;
   final VoidCallback onComment;
   final VoidCallback onShare;
 
@@ -737,7 +1010,13 @@ class _ActionRail extends StatelessWidget {
           label: '评论',
           onTap: onComment,
         ),
-        _RailButton(icon: Icons.share_outlined, label: '分享', onTap: onShare),
+        _RailButton(
+          icon: favorited ? Icons.star : Icons.star_border,
+          label: '收藏',
+          active: favorited,
+          onTap: onFavorite,
+        ),
+        _RailButton(icon: Icons.share_outlined, label: '转发', onTap: onShare),
       ],
     );
   }

@@ -4,11 +4,11 @@ import 'package:flutter/services.dart';
 class AppTheme {
   AppTheme._();
 
-  static const Color brandRed = Color(0xFFE63946);
-  static const Color brandGold = Color(0xFFFFB703);
-  static const Color darkBg = Color(0xFF120000);
-  static const Color cardBg = Color(0xFF1E0505);
-  static const Color border = Color(0xFF331010);
+  static const Color brandRed = Color(0xFFD95A66);
+  static const Color brandGold = Color(0xFFECCB78);
+  static const Color darkBg = Color(0xFF1C0508);
+  static const Color cardBg = Color(0xFF2D0A0E);
+  static const Color border = Color(0xFF60313A);
   static const Color textMain = Color(0xFFFFFFFF);
   static const Color textSecondary = Color(0xFFB8B8B8);
   static const Color textDim = Color(0xFF707070);
@@ -20,21 +20,36 @@ class AppTheme {
   static const Color textPrimary = textMain;
 
   static const LinearGradient flameGradient = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [brandRed, Color(0xFF911A24)],
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [Color(0xFFE27B82), Color(0xFFC95260)],
+    stops: [0, 1],
   );
 
   static const LinearGradient goldGradient = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [brandGold, Color(0xFFB8860B)],
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [Color(0xFFF0D99E), Color(0xFFD9B86B)],
+    stops: [0, 1],
   );
 
   static const LinearGradient cardGradient = LinearGradient(
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
-    colors: [cardBg, darkBg],
+    colors: [Color(0xFF2B0A0E), Color(0xFF26080B)],
+    stops: [0, 1],
+  );
+
+  static const LinearGradient pageGradient = LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [
+      Color(0xFF26070A),
+      Color(0xFF240609),
+      Color(0xFF230609),
+      Color(0xFF220508),
+    ],
+    stops: [0, 0.38, 0.76, 1],
   );
 
   static ThemeData get light {
@@ -60,7 +75,7 @@ class AppTheme {
         systemOverlayStyle: SystemUiOverlayStyle.light,
       ),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: const Color(0xFF180A0A),
+        backgroundColor: const Color(0xF022070B),
         indicatorColor: brandGold.withValues(alpha: 0.14),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);

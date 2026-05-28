@@ -1,6 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
+import '../core/constants/app_constants.dart';
 import '../core/constants/app_theme.dart';
 
 class NetworkImageView extends StatelessWidget {
@@ -21,14 +22,15 @@ class NetworkImageView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final resolvedUrl = AppConstants.resolveResourceUrl(url);
     final radius = BorderRadius.circular(borderRadius);
-    if (url.isEmpty) {
+    if (resolvedUrl.isEmpty) {
       return _Placeholder(width: width, height: height, radius: radius);
     }
     return ClipRRect(
       borderRadius: radius,
       child: CachedNetworkImage(
-        imageUrl: url,
+        imageUrl: resolvedUrl,
         width: width,
         height: height,
         fit: fit,

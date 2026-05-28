@@ -4,10 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../api/auth_api.dart';
+import '../core/app_routes.dart';
 import '../core/constants/app_theme.dart';
 import '../providers/user_provider.dart';
 import '../utils/toast_util.dart';
-import '../widgets/app_top_bar.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -90,6 +90,12 @@ class _LoginPageState extends State<LoginPage> {
         await context.read<UserProvider>().previewLogin(account: account);
         ToastUtil.show('登录成功');
       }
+      if (!mounted) {
+        return;
+      }
+      Navigator.of(
+        context,
+      ).pushNamedAndRemoveUntil(AppRoutes.home, (route) => false);
     } finally {
       if (mounted) {
         setState(() => _submitting = false);
@@ -104,12 +110,17 @@ class _LoginPageState extends State<LoginPage> {
           : _accountController.text.trim(),
     );
     ToastUtil.show('已进入闪燃体验模式');
+    if (!mounted) {
+      return;
+    }
+    Navigator.of(
+      context,
+    ).pushNamedAndRemoveUntil(AppRoutes.home, (route) => false);
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: const AppTopBar(title: '登录'),
       body: Container(
         width: double.infinity,
         height: double.infinity,

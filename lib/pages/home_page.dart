@@ -9,6 +9,7 @@ import '../providers/drama_provider.dart';
 import '../utils/toast_util.dart';
 import '../widgets/drama_card.dart';
 import '../widgets/drama_search_bar.dart';
+import '../widgets/empty_view.dart';
 import '../widgets/loading_view.dart';
 
 class HomePage extends StatefulWidget {
@@ -30,53 +31,6 @@ class _HomePageState extends State<HomePage> {
     (4, '复仇'),
   ];
 
-  static const _previewDramas = [
-    DramaModel(
-      id: 9001,
-      title: '总裁的伪装恋人',
-      summary: '契约婚姻里的高能反转。',
-      coverUrl:
-          'https://images.unsplash.com/photo-1517841905240-472988babdf9?q=80&w=900&auto=format&fit=crop',
-      categoryId: 1,
-      score: 9.8,
-      playCount: 2350000,
-      publishedEpisodeCount: 32,
-      recommendFlag: 1,
-    ),
-    DramaModel(
-      id: 9002,
-      title: '演员高小定',
-      summary: '名利场中的隐秘身份。',
-      coverUrl:
-          'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?q=80&w=900&auto=format&fit=crop',
-      categoryId: 5,
-      score: 9.6,
-      playCount: 1860000,
-      publishedEpisodeCount: 28,
-    ),
-    DramaModel(
-      id: 9003,
-      title: '复仇女王归来',
-      summary: '她要拿回属于自己的一切。',
-      coverUrl:
-          'https://images.unsplash.com/photo-1533928214318-f2f65a19363d?q=80&w=900&auto=format&fit=crop',
-      categoryId: 4,
-      score: 9.7,
-      playCount: 3120000,
-      publishedEpisodeCount: 40,
-    ),
-    DramaModel(
-      id: 9004,
-      title: '错嫁后我爆红了',
-      summary: '豪门错爱与逆袭人生。',
-      coverUrl:
-          'https://images.unsplash.com/photo-1544005313-94ddf0286df2?q=80&w=900&auto=format&fit=crop',
-      categoryId: 1,
-      score: 9.5,
-      playCount: 980000,
-      publishedEpisodeCount: 24,
-    ),
-  ];
 
   @override
   void initState() {
@@ -119,69 +73,75 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: SafeArea(
-        child: Consumer<DramaProvider>(
-          builder: (context, provider, _) {
-            final dramas = _homeDramas(provider);
-            final displayDramas = dramas.isEmpty ? _previewDramas : dramas;
-            if (provider.loading && dramas.isEmpty) {
-              return const LoadingView(message: '正在读取首页短剧');
-            }
-            return SmartRefresher(
-              controller: _refreshController,
-              enablePullUp: provider.hasMore && dramas.isNotEmpty,
-              onRefresh: _refresh,
-              onLoading: _loadMore,
-              child: ListView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: const EdgeInsets.fromLTRB(18, 14, 18, 104),
-                children: [
-                  const _HomeHeader(),
-                  const SizedBox(height: 18),
-                  DramaSearchBar(
-                    hintText: '搜索短剧、演员、剧情',
-                    readOnly: true,
-                    onTap: () => AppRoutes.push(context, AppRoutes.search),
-                    onSubmitted: (keyword) {
-                      context.read<DramaProvider>().refreshList(
-                        categoryId: _selectedCategoryId,
-                        keyword: keyword,
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 18),
-                  _CategoryTabs(
-                    selectedCategoryId: _selectedCategoryId,
-                    onSelected: (id, label) {
-                      setState(() => _selectedCategoryId = id);
-                      context.read<DramaProvider>().refreshList(
-                        categoryId: id,
-                        keyword: '',
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 18),
-                  GridView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: displayDramas.length,
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 2,
-                          crossAxisSpacing: 18,
-                          mainAxisSpacing: 12,
-                          mainAxisExtent: 294,
-                        ),
-                    itemBuilder: (context, index) =>
-                        DramaCard(drama: displayDramas[index], playOnTap: true),
-                  ),
-                  const SizedBox(height: 26),
-                  const _RwaBanner(),
-                ],
-              ),
-            );
-          },
+      backgroundColor: Colors.transparent,
+      body: DecoratedBox(
+        decoration: const BoxDecoration(gradient: AppTheme.pageGradient),
+        child: SafeArea(
+          child: Consumer<DramaProvider>(
+            builder: (context, provider, _) {
+              final dramas = _homeDramas(provider);
+              if (provider.loading && dramas.isEmpty) {
+                return const LoadingView(message: '正在读取首页短剧');
+              }
+              return SmartRefresher(
+                controller: _refreshController,
+                enablePullUp: provider.hasMore && dramas.isNotEmpty,
+                onRefresh: _refresh,
+                onLoading: _loadMore,
+                child: ListView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: const EdgeInsets.fromLTRB(18, 14, 18, 104),
+                  children: [
+                    const _HomeHeader(),
+                    const SizedBox(height: 18),
+                    DramaSearchBar(
+                      hintText: '搜索短剧、演员、剧情',
+                      readOnly: true,
+                      onTap: () => AppRoutes.push(context, AppRoutes.search),
+                      onSubmitted: (keyword) {
+                        context.read<DramaProvider>().refreshList(
+                          categoryId: _selectedCategoryId,
+                          keyword: keyword,
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 18),
+                    _CategoryTabs(
+                      selectedCategoryId: _selectedCategoryId,
+                      onSelected: (id, label) {
+                        setState(() => _selectedCategoryId = id);
+                        context.read<DramaProvider>().refreshList(
+                          categoryId: id,
+                          keyword: '',
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 18),
+                    if (dramas.isEmpty)
+                      EmptyView(onRetry: _refresh)
+                    else
+                      GridView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemCount: dramas.length,
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 2,
+                              crossAxisSpacing: 18,
+                              mainAxisSpacing: 12,
+                              mainAxisExtent: 294,
+                            ),
+                        itemBuilder: (context, index) =>
+                            DramaCard(drama: dramas[index], playOnTap: true),
+                      ),
+                    const SizedBox(height: 26),
+                    const _RwaBanner(),
+                  ],
+                ),
+              );
+            },
+          ),
         ),
       ),
     );

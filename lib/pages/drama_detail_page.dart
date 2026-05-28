@@ -5,7 +5,6 @@ import '../api/drama_api.dart';
 import '../core/app_routes.dart';
 import '../core/constants/app_theme.dart';
 import '../models/drama_model.dart';
-import '../models/episode_model.dart';
 import '../providers/favorite_provider.dart';
 import '../utils/data_converter.dart';
 import '../utils/toast_util.dart';
@@ -228,11 +227,15 @@ class _HeroHeader extends StatelessWidget {
                       child: Container(
                         height: 48,
                         decoration: BoxDecoration(
-                          gradient: AppTheme.flameGradient,
+                          gradient: const LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [Color(0xFFE5C591), Color(0xFFB98237)],
+                          ),
                           borderRadius: BorderRadius.circular(14),
                           boxShadow: [
                             BoxShadow(
-                              color: AppTheme.brandRed.withValues(alpha: 0.28),
+                              color: Colors.black.withValues(alpha: 0.18),
                               blurRadius: 18,
                               offset: const Offset(0, 8),
                             ),
@@ -242,6 +245,7 @@ class _HeroHeader extends StatelessWidget {
                           style: FilledButton.styleFrom(
                             backgroundColor: Colors.transparent,
                             shadowColor: Colors.transparent,
+                            foregroundColor: const Color(0xFF2D1E18),
                           ),
                           onPressed: () =>
                               AppRoutes.toPlay(context, dramaId: drama.id),
@@ -313,16 +317,7 @@ class _EpisodeGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final episodes = drama.episodes.isEmpty
-        ? List.generate(
-            drama.displayEpisodeCount == 0 ? 24 : drama.displayEpisodeCount,
-            (index) => EpisodeModel(
-              id: index + 1,
-              dramaId: drama.id,
-              episodeNo: index + 1,
-            ),
-          )
-        : drama.episodes;
+    final episodes = drama.episodes;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -348,71 +343,74 @@ class _EpisodeGrid extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 14),
-        GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: episodes.length.clamp(0, 30).toInt(),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 5,
-            mainAxisSpacing: 10,
-            crossAxisSpacing: 10,
-          ),
-          itemBuilder: (context, index) {
-            final episode = episodes[index];
-            final selected = index == 0;
-            final locked =
-                index >=
-                (drama.freeEpisodeCount == 0 ? 2 : drama.freeEpisodeCount);
-            return GestureDetector(
-              onTap: () => AppRoutes.toPlay(
-                context,
-                dramaId: drama.id,
-                episodeId: episode.id,
-              ),
-              child: Container(
-                decoration: BoxDecoration(
-                  gradient: selected ? AppTheme.flameGradient : null,
-                  color: selected ? null : AppTheme.cardBg,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: selected ? Colors.transparent : AppTheme.border,
+        if (episodes.isEmpty)
+          const EmptyView(title: '暂无剧集', subtitle: '后端返回真实剧集后会显示选集')
+        else
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: episodes.length.clamp(0, 30).toInt(),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 5,
+              mainAxisSpacing: 10,
+              crossAxisSpacing: 10,
+            ),
+            itemBuilder: (context, index) {
+              final episode = episodes[index];
+              final selected = index == 0;
+              final locked =
+                  index >=
+                  (drama.freeEpisodeCount == 0 ? 2 : drama.freeEpisodeCount);
+              return GestureDetector(
+                onTap: () => AppRoutes.toPlay(
+                  context,
+                  dramaId: drama.id,
+                  episodeId: episode.id,
+                ),
+                child: Container(
+                  decoration: BoxDecoration(
+                    gradient: selected ? AppTheme.flameGradient : null,
+                    color: selected ? null : AppTheme.cardBg,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: selected ? Colors.transparent : AppTheme.border,
+                    ),
+                  ),
+                  child: Stack(
+                    children: [
+                      Center(
+                        child: Text(
+                          '${episode.episodeNo == 0 ? index + 1 : episode.episodeNo}',
+                          style: TextStyle(
+                            color: selected
+                                ? Colors.white
+                                : AppTheme.textSecondary,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ),
+                      if (locked)
+                        const Positioned(
+                          top: 4,
+                          right: 4,
+                          child: Icon(
+                            Icons.lock,
+                            color: AppTheme.brandGold,
+                            size: 12,
+                          ),
+                        ),
+                      if (index == 0)
+                        const Positioned(
+                          top: -1,
+                          right: -1,
+                          child: _MiniTag(text: 'Hot'),
+                        ),
+                    ],
                   ),
                 ),
-                child: Stack(
-                  children: [
-                    Center(
-                      child: Text(
-                        '${episode.episodeNo == 0 ? index + 1 : episode.episodeNo}',
-                        style: TextStyle(
-                          color: selected
-                              ? Colors.white
-                              : AppTheme.textSecondary,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ),
-                    if (locked)
-                      const Positioned(
-                        top: 4,
-                        right: 4,
-                        child: Icon(
-                          Icons.lock,
-                          color: AppTheme.brandGold,
-                          size: 12,
-                        ),
-                      ),
-                    if (index == 0)
-                      const Positioned(
-                        top: -1,
-                        right: -1,
-                        child: _MiniTag(text: 'Hot'),
-                      ),
-                  ],
-                ),
-              ),
-            );
-          },
-        ),
+              );
+            },
+          ),
       ],
     );
   }

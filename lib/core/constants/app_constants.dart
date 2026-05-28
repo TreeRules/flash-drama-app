@@ -13,7 +13,32 @@ class AppConstants {
     if (defined.isNotEmpty) {
       return defined;
     }
-    return 'http://192.168.2.115:5173';
+    return 'http://192.168.2.119:8080';
+  }
+
+  static String resolveResourceUrl(String url) {
+    final trimmed = url.trim();
+    if (trimmed.isEmpty) {
+      return '';
+    }
+
+    final baseUri = Uri.tryParse(apiBaseUrl);
+    final uri = Uri.tryParse(trimmed);
+    if (baseUri == null || uri == null) {
+      return trimmed;
+    }
+
+    if (!uri.hasScheme) {
+      return baseUri.resolve(trimmed).toString();
+    }
+
+    if (uri.host == 'localhost' ||
+        uri.host == '127.0.0.1' ||
+        uri.host == '0.0.0.0') {
+      return uri.replace(host: baseUri.host).toString();
+    }
+
+    return trimmed;
   }
 
   static const Duration connectTimeout = Duration(seconds: 15);

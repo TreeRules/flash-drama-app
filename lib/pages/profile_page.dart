@@ -4,9 +4,12 @@ import 'package:provider/provider.dart';
 import '../core/app_routes.dart';
 import '../core/constants/app_theme.dart';
 import '../models/drama_model.dart';
+import '../models/episode_model.dart';
 import '../models/history_record.dart';
+import '../models/user_model.dart';
 import '../providers/favorite_provider.dart';
 import '../providers/history_provider.dart';
+import '../providers/like_provider.dart';
 import '../providers/user_provider.dart';
 import '../utils/toast_util.dart';
 import '../widgets/app_top_bar.dart';
@@ -34,29 +37,33 @@ class _ProfilePageState extends State<ProfilePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: SafeArea(
-        child: RefreshIndicator(
-          onRefresh: () async {
-            final userProvider = context.read<UserProvider>();
-            final favoriteProvider = context.read<FavoriteProvider>();
-            final historyProvider = context.read<HistoryProvider>();
-            await userProvider.refreshProfile(showError: false);
-            await favoriteProvider.loadFavorites();
-            await historyProvider.loadHistory();
-          },
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(18, 14, 18, 104),
-            children: const [
-              _ProfileTopActions(),
-              SizedBox(height: 8),
-              _ProfileSummaryCard(),
-              SizedBox(height: 18),
-              _WatchHistorySection(),
-              SizedBox(height: 18),
-              _WelfareFeatureSection(),
-              SizedBox(height: 22),
-              _SettingsList(),
-            ],
+      backgroundColor: Colors.transparent,
+      body: DecoratedBox(
+        decoration: const BoxDecoration(gradient: AppTheme.pageGradient),
+        child: SafeArea(
+          child: RefreshIndicator(
+            onRefresh: () async {
+              final userProvider = context.read<UserProvider>();
+              final favoriteProvider = context.read<FavoriteProvider>();
+              final historyProvider = context.read<HistoryProvider>();
+              await userProvider.refreshProfile(showError: false);
+              await favoriteProvider.loadFavorites();
+              await historyProvider.loadHistory();
+            },
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(18, 14, 18, 104),
+              children: const [
+                _ProfileTopActions(),
+                SizedBox(height: 8),
+                _ProfileSummaryCard(),
+                SizedBox(height: 18),
+                _WatchHistorySection(),
+                SizedBox(height: 18),
+                _WelfareFeatureSection(),
+                SizedBox(height: 22),
+                _SettingsList(),
+              ],
+            ),
           ),
         ),
       ),
@@ -75,7 +82,7 @@ class _ProfileTopActions extends StatelessWidget {
         _TopMiniButton(
           icon: Icons.workspace_premium,
           tooltip: '会员中心',
-          onTap: () => ToastUtil.show('打开会员中心'),
+          onTap: () => AppRoutes.push(context, AppRoutes.memberCenter),
         ),
         const SizedBox(width: 8),
         _TopMiniButton(
@@ -94,207 +101,347 @@ class _ProfileSummaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final user = context.watch<UserProvider>().user;
-    return Container(
-      decoration: BoxDecoration(
-        gradient: AppTheme.cardGradient,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppTheme.border),
-        boxShadow: [
-          BoxShadow(
-            color: AppTheme.brandRed.withValues(alpha: 0.14),
-            blurRadius: 16,
-            offset: const Offset(0, 8),
+    return _ActiveMemberCard(
+      user: user ?? const UserModel(nickname: '闪燃用户', mobileMasked: 'admin'),
+    );
+  }
+}
+
+class _ActiveMemberCard extends StatelessWidget {
+  const _ActiveMemberCard({required this.user});
+
+  final UserModel user;
+
+  @override
+  Widget build(BuildContext context) {
+    final level = _MemberLevel.fromCoinBalance(user.coinBalance);
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 2, 8, 12),
+          child: _ProfileIdentityRow(user: user),
+        ),
+        _VipBanner(level: level, user: user),
+        const SizedBox(height: 10),
+        const _ProfileActionSection(),
+      ],
+    );
+  }
+}
+
+class _ProfileIdentityRow extends StatelessWidget {
+  const _ProfileIdentityRow({required this.user});
+
+  final UserModel user;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        SizedBox(
+          width: 54,
+          height: 54,
+          child: CircleAvatar(
+            backgroundColor: const Color(0xFF321015),
+            backgroundImage: user.avatarUrl.isNotEmpty
+                ? NetworkImage(user.avatarUrl)
+                : null,
+            child: user.avatarUrl.isNotEmpty
+                ? null
+                : const Icon(
+                    Icons.person,
+                    color: AppTheme.textSecondary,
+                    size: 29,
+                  ),
           ),
-        ],
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                user.displayName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(height: 5),
+              Text(
+                '账号：${_accountText(user)}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: AppTheme.textSecondary,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 10),
+        _EditProfileButton(
+          onTap: () => AppRoutes.push(context, AppRoutes.profileEdit),
+        ),
+      ],
+    );
+  }
+}
+
+class _VipBanner extends StatelessWidget {
+  const _VipBanner({required this.level, required this.user});
+
+  final _MemberLevel level;
+  final UserModel user;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFFE4B95E), Color(0xFFB98237)],
+        ),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Color(0xFFE0C072)),
       ),
       child: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(
-                  width: 56,
-                  height: 56,
-                  child: CircleAvatar(
-                    backgroundColor: AppTheme.darkBg,
-                    backgroundImage: user?.avatarUrl.isNotEmpty == true
-                        ? NetworkImage(user!.avatarUrl)
-                        : null,
-                    child: user?.avatarUrl.isNotEmpty == true
-                        ? null
-                        : const Icon(
-                            Icons.person,
-                            color: AppTheme.textSecondary,
-                            size: 30,
-                          ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              user?.displayName ?? '闪燃用户',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 17,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 5,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppTheme.brandGold.withValues(alpha: 0.16),
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: const Text(
-                              'VIP',
-                              style: TextStyle(
-                                color: AppTheme.brandGold,
-                                fontSize: 9,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                          ),
-                        ],
+          Row(
+            children: [
+              Expanded(
+                child: Row(
+                  children: [
+                    Text(
+                      'VIP会员',
+                      style: const TextStyle(
+                        color: Color(0xFF2B1D18),
+                        fontSize: 20,
+                        fontWeight: FontWeight.w900,
                       ),
-                      const SizedBox(height: 5),
-                      Text(
-                        '账号：${user?.mobileMasked.isNotEmpty == true ? user!.mobileMasked : '138****9527'}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF3C2B25).withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        '${level.label} · ${level.name}',
                         style: const TextStyle(
-                          color: AppTheme.textSecondary,
+                          color: Color(0xFF4A2B11),
                           fontSize: 11,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w900,
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 8),
-                const Text(
-                  'V1',
-                  style: TextStyle(
-                    color: AppTheme.brandGold,
-                    fontSize: 42,
-                    height: 0.95,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.16),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
               ),
-              child: const Row(
-                children: [
-                  Expanded(
-                    child: _MemberStatus(title: '会员等级', subtitle: '白金会员'),
-                  ),
-                  _ProfileDivider(),
-                  Expanded(
-                    child: _MemberStatus(title: 'VIP短剧', subtitle: '127/208 部'),
-                  ),
-                  _ProfileDivider(),
-                  Expanded(
-                    child: _MemberStatus(title: '闪燃币', subtitle: '1250 枚'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          Container(
-            height: 34,
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            alignment: Alignment.centerLeft,
-            decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.18),
-              border: Border(
-                top: BorderSide(color: Colors.white.withValues(alpha: 0.06)),
-                bottom: BorderSide(color: Colors.white.withValues(alpha: 0.06)),
-              ),
-            ),
-            child: const Row(
-              children: [
-                Icon(
-                  Icons.workspace_premium,
-                  color: AppTheme.brandGold,
-                  size: 15,
-                ),
-                SizedBox(width: 6),
-                Text(
-                  '有效期至 2026-12-31 · 已解锁 127/208 部 VIP 短剧',
-                  style: TextStyle(
-                    color: AppTheme.textSecondary,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
+              FilledButton(
+                onPressed: () =>
+                    AppRoutes.push(context, AppRoutes.memberCenter),
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF4B3932),
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size(86, 34),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(999),
                   ),
                 ),
-              ],
-            ),
+                child: const Text('立即查看'),
+              ),
+            ],
           ),
-          const _ProfileActionSection(),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              _VipBannerItem(
+                icon: Icons.local_fire_department,
+                title: '持币数量',
+                subtitle: '${user.coinBalance} 枚',
+              ),
+              const _LightDivider(),
+              const _VipBannerItem(
+                icon: Icons.workspace_premium,
+                title: '有效期',
+                subtitle: '永久有效',
+              ),
+              const _LightDivider(),
+              const _VipBannerItem(
+                icon: Icons.all_inclusive,
+                title: '核心权益',
+                subtitle: '无限观看',
+              ),
+              const _LightDivider(),
+              const _VipBannerItem(
+                icon: Icons.block,
+                title: '去广告',
+                subtitle: '已开启',
+              ),
+            ],
+          ),
         ],
       ),
     );
   }
 }
 
-class _MemberStatus extends StatelessWidget {
-  const _MemberStatus({required this.title, required this.subtitle});
+class _VipBannerItem extends StatelessWidget {
+  const _VipBannerItem({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+  });
 
+  final IconData icon;
   final String title;
   final String subtitle;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 13,
-            fontWeight: FontWeight.w900,
+    return Expanded(
+      child: Column(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: const Color(0xFF4A4244),
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Icon(icon, color: const Color(0xFFE8C272), size: 18),
           ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          subtitle,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            color: AppTheme.textSecondary,
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
+          const SizedBox(height: 7),
+          Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Color(0xFF6D5A50),
+              fontSize: 10,
+              fontWeight: FontWeight.w800,
+            ),
           ),
-        ),
-      ],
+          const SizedBox(height: 2),
+          Text(
+            subtitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Color(0xFF2E2422),
+              fontSize: 10,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ],
+      ),
     );
   }
+}
+
+class _LightDivider extends StatelessWidget {
+  const _LightDivider();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 1,
+      height: 44,
+      color: const Color(0xFFD8C29E).withValues(alpha: 0.45),
+    );
+  }
+}
+
+class _MemberLevel {
+  const _MemberLevel({
+    required this.label,
+    required this.name,
+    required this.gradient,
+    required this.borderColor,
+    required this.shadowColor,
+    required this.titleColor,
+  });
+
+  final String label;
+  final String name;
+  final LinearGradient gradient;
+  final Color borderColor;
+  final Color shadowColor;
+  final Color titleColor;
+
+  static _MemberLevel fromCoinBalance(int coinBalance) {
+    if (coinBalance >= 1000) {
+      return _v3;
+    }
+    if (coinBalance >= 100) {
+      return _v2;
+    }
+    return _v1;
+  }
+
+  static final _v1 = _MemberLevel(
+    label: 'V1',
+    name: '红焰会员',
+    gradient: const LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: [Color(0xFF6B222B), Color(0xFF4A151B)],
+      stops: [0, 1],
+    ),
+    borderColor: Colors.white.withValues(alpha: 0.10),
+    shadowColor: Colors.transparent,
+    titleColor: AppTheme.brandGold,
+  );
+
+  static final _v2 = _MemberLevel(
+    label: 'V2',
+    name: '金焰会员',
+    gradient: const LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: [Color(0xFF8B5B3D), Color(0xFF68402D)],
+      stops: [0, 1],
+    ),
+    borderColor: Colors.white.withValues(alpha: 0.14),
+    shadowColor: Colors.transparent,
+    titleColor: Colors.white,
+  );
+
+  static final _v3 = _MemberLevel(
+    label: 'V3',
+    name: '黑金会员',
+    gradient: const LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: [Color(0xFF3A1117), Color(0xFF2B0A0E)],
+      stops: [0, 1],
+    ),
+    borderColor: AppTheme.brandGold.withValues(alpha: 0.34),
+    shadowColor: Colors.transparent,
+    titleColor: AppTheme.brandGold,
+  );
+}
+
+String _accountText(UserModel? user) {
+  if (user == null) {
+    return '未登录';
+  }
+  return user.mobileMasked.isNotEmpty ? user.mobileMasked : '未绑定';
 }
 
 class _TopMiniButton extends StatelessWidget {
@@ -329,16 +476,27 @@ class _TopMiniButton extends StatelessWidget {
   }
 }
 
-class _ProfileDivider extends StatelessWidget {
-  const _ProfileDivider();
+class _EditProfileButton extends StatelessWidget {
+  const _EditProfileButton({required this.onTap});
+
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 1,
-      height: 34,
-      margin: const EdgeInsets.symmetric(horizontal: 12),
-      color: Colors.white12,
+    return OutlinedButton(
+      onPressed: onTap,
+      style: OutlinedButton.styleFrom(
+        foregroundColor: Colors.white,
+        side: const BorderSide(color: AppTheme.brandRed, width: 1.4),
+        minimumSize: const Size(74, 30),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+      ),
+      child: const Text(
+        '编辑资料',
+        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900),
+      ),
     );
   }
 }
@@ -373,7 +531,7 @@ class _ProfileActionSection extends StatelessWidget {
       _ActionItem(Icons.group_add, '邀请好友', AppTheme.success),
     ];
     return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 12, 10, 14),
+      padding: const EdgeInsets.fromLTRB(0, 6, 0, 0),
       child: Row(
         children: [
           for (var i = 0; i < items.length; i++) ...[
@@ -405,7 +563,7 @@ class _CompactActionCard extends StatelessWidget {
     return GestureDetector(
       onTap: item.onTap ?? () => ToastUtil.show('打开：${item.title}'),
       child: SizedBox(
-        height: 58,
+        height: 56,
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -441,24 +599,52 @@ class _WatchHistorySection extends StatelessWidget {
             .toList();
         return _Section(
           title: '观看历史',
+          action: records.isEmpty
+              ? null
+              : TextButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const WatchHistoryListPage(),
+                    ),
+                  ),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppTheme.brandGold,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: const Size(0, 32),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: const Text(
+                    '查看全部',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900),
+                  ),
+                ),
           child: Container(
             width: double.infinity,
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: AppTheme.cardBg.withValues(alpha: 0.76),
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  const Color(0xFF2A090D).withValues(alpha: 0.92),
+                  const Color(0xFF26080B).withValues(alpha: 0.90),
+                ],
+              ),
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppTheme.border),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
             ),
             child: records.isEmpty
-                ? const SizedBox(height: 116, child: _FakeHistoryList())
+                ? const SizedBox(height: 116, child: _CompactHistoryEmptyView())
                 : SizedBox(
-                    height: 116,
+                    height: 134,
                     child: ListView.separated(
                       scrollDirection: Axis.horizontal,
                       itemCount: records.length,
                       separatorBuilder: (_, _) => const SizedBox(width: 10),
-                      itemBuilder: (context, index) =>
-                          _HistoryMiniCard(record: records[index]),
+                      itemBuilder: (context, index) => _HistoryMiniCard(
+                        record: records[index],
+                        showMeta: false,
+                      ),
                     ),
                   ),
           ),
@@ -468,168 +654,165 @@ class _WatchHistorySection extends StatelessWidget {
   }
 }
 
-class _FakeHistoryList extends StatelessWidget {
-  const _FakeHistoryList();
-
-  static const _items = [
-    (
-      '总裁的伪装恋人',
-      '第12集',
-      'https://images.unsplash.com/photo-1544005313-94ddf0286df2?q=80&w=500&auto=format&fit=crop',
-    ),
-    (
-      '复仇女王归来',
-      '第8集',
-      'https://images.unsplash.com/photo-1533928214318-f2f65a19363d?q=80&w=500&auto=format&fit=crop',
-    ),
-    (
-      '演员高小安前传',
-      '第5集',
-      'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?q=80&w=500&auto=format&fit=crop',
-    ),
-  ];
+class _CompactHistoryEmptyView extends StatelessWidget {
+  const _CompactHistoryEmptyView();
 
   @override
   Widget build(BuildContext context) {
-    return ListView.separated(
-      scrollDirection: Axis.horizontal,
-      itemCount: _items.length,
-      separatorBuilder: (_, _) => const SizedBox(width: 10),
-      itemBuilder: (context, index) {
-        final item = _items[index];
-        return GestureDetector(
-          onTap: () => ToastUtil.show('继续观看：${item.$1}'),
-          child: SizedBox(
-            width: 112,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
-                    child: Stack(
-                      children: [
-                        Positioned.fill(
-                          child: NetworkImageView(
-                            url: item.$3,
-                            borderRadius: 0,
-                            fit: BoxFit.cover,
-                          ),
-                        ),
-                        Positioned(
-                          right: 6,
-                          bottom: 6,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.66),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              item.$2,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 9,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  item.$1,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ],
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(
+            Icons.movie_filter_outlined,
+            size: 28,
+            color: AppTheme.textSecondary,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '暂无观看历史',
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: Colors.white,
+              fontWeight: FontWeight.w800,
             ),
           ),
-        );
-      },
+          const SizedBox(height: 4),
+          const Text(
+            '后端返回列表后会自动展示在这里',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: AppTheme.textSecondary, fontSize: 12),
+          ),
+        ],
+      ),
     );
   }
 }
 
 class _HistoryMiniCard extends StatelessWidget {
-  const _HistoryMiniCard({required this.record});
+  const _HistoryMiniCard({required this.record, this.showMeta = true});
 
   final HistoryRecord record;
+  final bool showMeta;
 
   @override
   Widget build(BuildContext context) {
     final drama = record.drama!;
     final episode = record.episode;
+    final episodeNo = _episodeNo(episode);
+    final total = drama.displayEpisodeCount;
     return GestureDetector(
       onTap: () =>
           AppRoutes.toPlay(context, dramaId: drama.id, episodeId: episode?.id),
       child: SizedBox(
-        width: 112,
+        width: showMeta ? double.infinity : 100,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: Stack(
-                  children: [
-                    Positioned.fill(
-                      child: NetworkImageView(
-                        url: drama.coverUrl,
-                        borderRadius: 0,
-                      ),
-                    ),
-                    Positioned(
-                      right: 6,
-                      bottom: 6,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.66),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          episode?.displayTitle.isNotEmpty == true
-                              ? episode!.displayTitle
-                              : '${drama.displayEpisodeCount}集',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 9,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
+            SizedBox(
+              height: showMeta ? 132 : null,
+              child: AspectRatio(
+                aspectRatio: 3 / 4,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: NetworkImageView(
+                    url: drama.coverUrl,
+                    borderRadius: 0,
+                    fit: BoxFit.cover,
+                  ),
                 ),
               ),
             ),
-            const SizedBox(height: 6),
-            Text(
-              drama.displayTitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 12,
-                fontWeight: FontWeight.w800,
+            if (showMeta) ...[
+              const SizedBox(height: 6),
+              Text(
+                drama.displayTitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 12,
+                  height: 1.15,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
-            ),
+              const SizedBox(height: 4),
+              Text(
+                '第$episodeNo集 / 全$total集',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: AppTheme.textSecondary,
+                  fontSize: 11,
+                  height: 1.15,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
           ],
+        ),
+      ),
+    );
+  }
+
+  int _episodeNo(EpisodeModel? episode) {
+    if (episode == null || episode.episodeNo <= 0) {
+      return 1;
+    }
+    return episode.episodeNo;
+  }
+}
+
+class WatchHistoryListPage extends StatefulWidget {
+  const WatchHistoryListPage({super.key});
+
+  @override
+  State<WatchHistoryListPage> createState() => _WatchHistoryListPageState();
+}
+
+class _WatchHistoryListPageState extends State<WatchHistoryListPage> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<HistoryProvider>().loadHistory();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      appBar: const AppTopBar(title: '观看历史'),
+      body: DecoratedBox(
+        decoration: const BoxDecoration(gradient: AppTheme.pageGradient),
+        child: SafeArea(
+          top: false,
+          child: Consumer<HistoryProvider>(
+            builder: (context, provider, _) {
+              final records = provider.records
+                  .where((record) => record.drama != null)
+                  .toList();
+              if (records.isEmpty) {
+                return const EmptyView(
+                  title: '暂无观看历史',
+                  subtitle: '播放短剧后会自动同步到这里',
+                );
+              }
+              return GridView.builder(
+                padding: const EdgeInsets.fromLTRB(18, 16, 18, 104),
+                itemCount: records.length,
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 3,
+                  crossAxisSpacing: 10,
+                  mainAxisSpacing: 14,
+                  mainAxisExtent: 194,
+                ),
+                itemBuilder: (context, index) =>
+                    _HistoryMiniCard(record: records[index]),
+              );
+            },
+          ),
         ),
       ),
     );
@@ -651,9 +834,16 @@ class _WelfareFeatureSection extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(6),
         decoration: BoxDecoration(
-          color: AppTheme.cardBg.withValues(alpha: 0.76),
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              const Color(0xFF2A090D).withValues(alpha: 0.92),
+              const Color(0xFF26080B).withValues(alpha: 0.90),
+            ],
+          ),
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: AppTheme.border),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
         ),
         child: Row(
           children: [
@@ -754,7 +944,15 @@ class _SettingsList extends StatelessWidget {
         SizedBox(
           width: double.infinity,
           child: OutlinedButton.icon(
-            onPressed: () => context.read<UserProvider>().logout(),
+            onPressed: () async {
+              await context.read<UserProvider>().logout();
+              if (!context.mounted) {
+                return;
+              }
+              Navigator.of(
+                context,
+              ).pushNamedAndRemoveUntil(AppRoutes.login, (route) => false);
+            },
             icon: const Icon(Icons.logout, color: AppTheme.brandRed),
             label: const Text('退出当前登录'),
             style: OutlinedButton.styleFrom(
@@ -775,57 +973,6 @@ class InteractionListPage extends StatelessWidget {
   const InteractionListPage({super.key, required this.initialIndex});
 
   final int initialIndex;
-
-  static const _likedDramas = [
-    DramaModel(
-      id: 9101,
-      title: '总裁的伪装恋人',
-      summary: '契约婚姻里的高能反转。',
-      coverUrl:
-          'https://images.unsplash.com/photo-1544005313-94ddf0286df2?q=80&w=900&auto=format&fit=crop',
-      categoryId: 1,
-      score: 9.8,
-      playCount: 2350000,
-      publishedEpisodeCount: 32,
-      recommendFlag: 1,
-    ),
-    DramaModel(
-      id: 9102,
-      title: '演员高小安前传',
-      summary: '都市名利场里，一个隐藏身份的演员突然爆红。',
-      coverUrl:
-          'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?q=80&w=900&auto=format&fit=crop',
-      categoryId: 5,
-      score: 9.6,
-      playCount: 1860000,
-      publishedEpisodeCount: 28,
-    ),
-  ];
-
-  static const _favoriteFallback = [
-    DramaModel(
-      id: 9201,
-      title: '复仇女王归来',
-      summary: '她要拿回属于自己的一切。',
-      coverUrl:
-          'https://images.unsplash.com/photo-1533928214318-f2f65a19363d?q=80&w=900&auto=format&fit=crop',
-      categoryId: 4,
-      score: 9.7,
-      playCount: 3120000,
-      publishedEpisodeCount: 40,
-    ),
-    DramaModel(
-      id: 9202,
-      title: '错嫁后我爆红了',
-      summary: '豪门错爱与逆袭人生。',
-      coverUrl:
-          'https://images.unsplash.com/photo-1517841905240-472988babdf9?q=80&w=900&auto=format&fit=crop',
-      categoryId: 1,
-      score: 9.5,
-      playCount: 980000,
-      publishedEpisodeCount: 24,
-    ),
-  ];
 
   @override
   Widget build(BuildContext context) {
@@ -895,13 +1042,14 @@ class InteractionListPage extends StatelessWidget {
               Expanded(
                 child: TabBarView(
                   children: [
-                    const _InteractionGrid(dramas: _likedDramas),
+                    Consumer<LikeProvider>(
+                      builder: (context, provider, _) {
+                        return _InteractionGrid(dramas: provider.likes);
+                      },
+                    ),
                     Consumer<FavoriteProvider>(
                       builder: (context, provider, _) {
-                        final dramas = provider.favorites.isEmpty
-                            ? _favoriteFallback
-                            : provider.favorites;
-                        return _InteractionGrid(dramas: dramas);
+                        return _InteractionGrid(dramas: provider.favorites);
                       },
                     ),
                   ],
@@ -922,6 +1070,9 @@ class _InteractionGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (dramas.isEmpty) {
+      return const EmptyView();
+    }
     return GridView.builder(
       padding: const EdgeInsets.fromLTRB(18, 14, 18, 104),
       itemCount: dramas.length,
@@ -986,23 +1137,31 @@ class _FavoriteListPageState extends State<FavoriteListPage> {
 }
 
 class _Section extends StatelessWidget {
-  const _Section({required this.title, required this.child});
+  const _Section({required this.title, required this.child, this.action});
 
   final String title;
   final Widget child;
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          title,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 16,
-            fontWeight: FontWeight.w900,
-          ),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                title,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ),
+            ?action,
+          ],
         ),
         const SizedBox(height: 10),
         child,

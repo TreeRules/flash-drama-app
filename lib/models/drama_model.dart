@@ -4,6 +4,8 @@ import 'episode_model.dart';
 class DramaModel {
   const DramaModel({
     this.id = 0,
+    this.firstEpisodeId = 0,
+    this.firstEpisodeNo = 0,
     this.title = '',
     this.subtitle = '',
     this.summary = '',
@@ -31,6 +33,8 @@ class DramaModel {
   });
 
   final int id;
+  final int firstEpisodeId;
+  final int firstEpisodeNo;
   final String title;
   final String subtitle;
   final String summary;
@@ -65,6 +69,16 @@ class DramaModel {
     final json = JsonReader.mapOf(value);
     return DramaModel(
       id: JsonReader.intValue(json, const ['id', 'dramaId', 'shortDramaId']),
+      firstEpisodeId: JsonReader.intValue(json, const [
+        'firstEpisodeId',
+        'first_episode_id',
+        'episodeId',
+      ]),
+      firstEpisodeNo: JsonReader.intValue(json, const [
+        'firstEpisodeNo',
+        'first_episode_no',
+        'episodeNo',
+      ]),
       title: JsonReader.string(json, const [
         'title',
         'name',
@@ -176,6 +190,8 @@ class DramaModel {
   Map<String, dynamic> toJson() {
     return {
       'id': id,
+      'firstEpisodeId': firstEpisodeId,
+      'firstEpisodeNo': firstEpisodeNo,
       'title': title,
       'subtitle': subtitle,
       'summary': summary,
@@ -206,6 +222,8 @@ class DramaModel {
   DramaModel copyWith({List<EpisodeModel>? episodes}) {
     return DramaModel(
       id: id,
+      firstEpisodeId: firstEpisodeId,
+      firstEpisodeNo: firstEpisodeNo,
       title: title,
       subtitle: subtitle,
       summary: summary,

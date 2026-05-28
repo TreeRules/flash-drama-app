@@ -80,13 +80,28 @@ class UserProvider extends ChangeNotifier {
       mobileMasked: masked,
       nickname: '闪燃用户',
       avatarUrl: '',
-      coinBalance: 1250,
-      memberActive: true,
-      memberLevel: 1,
+      coinBalance: 0,
+      memberActive: false,
+      memberLevel: 0,
       token: 'preview-token',
     );
     _isLogin = true;
     await CacheUtil.saveToken(token: 'preview-token');
+    await CacheUtil.saveUser(_user!);
+    notifyListeners();
+  }
+
+  Future<void> updateLocalProfile({
+    required String nickname,
+    required String signature,
+    required int gender,
+  }) async {
+    final current = _user ?? const UserModel();
+    _user = current.copyWith(
+      nickname: nickname,
+      signature: signature,
+      gender: gender,
+    );
     await CacheUtil.saveUser(_user!);
     notifyListeners();
   }

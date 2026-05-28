@@ -9,6 +9,7 @@ import 'providers/category_provider.dart';
 import 'providers/drama_provider.dart';
 import 'providers/favorite_provider.dart';
 import 'providers/history_provider.dart';
+import 'providers/like_provider.dart';
 import 'providers/player_provider.dart';
 import 'providers/user_provider.dart';
 import 'utils/cache_util.dart';
@@ -48,6 +49,7 @@ class FlashDramaApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => CategoryProvider()),
         ChangeNotifierProvider(create: (_) => PlayerProvider()),
         ChangeNotifierProvider(create: (_) => FavoriteProvider()),
+        ChangeNotifierProvider(create: (_) => LikeProvider()),
         ChangeNotifierProvider(create: (_) => HistoryProvider()),
       ],
       child: MaterialApp(

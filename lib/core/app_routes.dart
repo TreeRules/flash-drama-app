@@ -3,8 +3,11 @@ import 'package:flutter/material.dart';
 import '../models/drama_model.dart';
 import '../pages/category_page.dart';
 import '../pages/drama_detail_page.dart';
+import '../pages/login_page.dart';
 import '../pages/main_shell_page.dart';
+import '../pages/member_center_page.dart';
 import '../pages/play_page.dart';
+import '../pages/profile_edit_page.dart';
 import '../pages/profile_page.dart';
 import '../pages/search_page.dart';
 import '../pages/splash_page.dart';
@@ -14,10 +17,13 @@ class AppRoutes {
 
   static const String home = '/';
   static const String splash = '/splash';
+  static const String login = '/login';
   static const String category = '/category';
   static const String detail = '/detail';
   static const String play = '/play';
   static const String profile = '/profile';
+  static const String profileEdit = '/profile/edit';
+  static const String memberCenter = '/member-center';
   static const String search = '/search';
 
   static Route<dynamic> onGenerateRoute(RouteSettings settings) {
@@ -26,6 +32,8 @@ class AppRoutes {
         return MaterialPageRoute(builder: (_) => const SplashPage());
       case home:
         return MaterialPageRoute(builder: (_) => const MainShellPage());
+      case login:
+        return MaterialPageRoute(builder: (_) => const LoginPage());
       case category:
         return MaterialPageRoute(builder: (_) => const CategoryPage());
       case search:
@@ -48,6 +56,10 @@ class AppRoutes {
         );
       case profile:
         return MaterialPageRoute(builder: (_) => const ProfilePage());
+      case profileEdit:
+        return MaterialPageRoute(builder: (_) => const ProfileEditPage());
+      case memberCenter:
+        return MaterialPageRoute(builder: (_) => const MemberCenterPage());
       default:
         return MaterialPageRoute(builder: (_) => const MainShellPage());
     }
