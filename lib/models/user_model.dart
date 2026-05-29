@@ -4,6 +4,7 @@ class UserModel {
   const UserModel({
     this.id = 0,
     this.mobileMasked = '',
+    this.emailMasked = '',
     this.nickname = '',
     this.avatarUrl = '',
     this.signature = '',
@@ -23,6 +24,7 @@ class UserModel {
 
   final int id;
   final String mobileMasked;
+  final String emailMasked;
   final String nickname;
   final String avatarUrl;
   final String signature;
@@ -46,6 +48,9 @@ class UserModel {
     if (mobileMasked.isNotEmpty) {
       return mobileMasked;
     }
+    if (emailMasked.isNotEmpty) {
+      return emailMasked;
+    }
     return '未登录用户';
   }
 
@@ -57,6 +62,11 @@ class UserModel {
         'mobileMasked',
         'mobile',
         'phone',
+      ]),
+      emailMasked: JsonReader.string(json, const [
+        'emailMasked',
+        'email',
+        'mail',
       ]),
       nickname: JsonReader.string(json, const [
         'nickname',
@@ -138,6 +148,7 @@ class UserModel {
     return {
       'id': id,
       'mobileMasked': mobileMasked,
+      'emailMasked': emailMasked,
       'nickname': nickname,
       'avatarUrl': avatarUrl,
       'signature': signature,
@@ -159,6 +170,7 @@ class UserModel {
   UserModel copyWith({
     int? id,
     String? mobileMasked,
+    String? emailMasked,
     String? nickname,
     String? avatarUrl,
     String? signature,
@@ -180,6 +192,7 @@ class UserModel {
     return UserModel(
       id: id ?? this.id,
       mobileMasked: mobileMasked ?? this.mobileMasked,
+      emailMasked: emailMasked ?? this.emailMasked,
       nickname: nickname ?? this.nickname,
       avatarUrl: avatarUrl ?? this.avatarUrl,
       signature: signature ?? this.signature,

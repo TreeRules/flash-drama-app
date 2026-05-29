@@ -77,13 +77,17 @@ class EpisodeModel {
       ]),
       videoUrl: JsonReader.string(json, const [
         'videoUrl',
+        'mediaUrl',
         'video_url',
+        'media_url',
         'url',
         '播放地址',
       ]),
       playUrl: JsonReader.string(json, const [
         'playUrl',
         'play_url',
+        'mediaUrl',
+        'media_url',
         'm3u8Url',
         'mp4Url',
       ]),

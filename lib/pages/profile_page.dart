@@ -17,6 +17,10 @@ import '../widgets/drama_card.dart';
 import '../widgets/empty_view.dart';
 import '../widgets/network_image_view.dart';
 
+void _showComingSoon() {
+  ToastUtil.show('功能开发中敬请期待');
+}
+
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
 
@@ -88,7 +92,7 @@ class _ProfileTopActions extends StatelessWidget {
         _TopMiniButton(
           icon: Icons.settings,
           tooltip: '设置',
-          onTap: () => ToastUtil.show('打开设置'),
+          onTap: _showComingSoon,
         ),
       ],
     );
@@ -441,6 +445,9 @@ String _accountText(UserModel? user) {
   if (user == null) {
     return '未登录';
   }
+  if (user.emailMasked.isNotEmpty) {
+    return user.emailMasked;
+  }
   return user.mobileMasked.isNotEmpty ? user.mobileMasked : '未绑定';
 }
 
@@ -527,7 +534,6 @@ class _ProfileActionSection extends StatelessWidget {
           ),
         ),
       ),
-      _ActionItem(Icons.local_fire_department, '我的燃值', Colors.orangeAccent),
       _ActionItem(Icons.group_add, '邀请好友', AppTheme.success),
     ];
     return Padding(
@@ -561,7 +567,7 @@ class _CompactActionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onTap: item.onTap ?? () => ToastUtil.show('打开：${item.title}'),
+      onTap: item.onTap ?? _showComingSoon,
       child: SizedBox(
         height: 56,
         child: Column(
@@ -670,18 +676,11 @@ class _CompactHistoryEmptyView extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            '暂无观看历史',
+            '暂无数据',
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
               color: Colors.white,
               fontWeight: FontWeight.w800,
             ),
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            '后端返回列表后会自动展示在这里',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: AppTheme.textSecondary, fontSize: 12),
           ),
         ],
       ),
@@ -884,7 +883,7 @@ class _SegmentFeatureCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       borderRadius: BorderRadius.circular(12),
-      onTap: () => ToastUtil.show('打开：$title'),
+      onTap: _showComingSoon,
       child: SizedBox(
         height: 72,
         child: Column(
@@ -937,7 +936,7 @@ class _SettingsList extends StatelessWidget {
               Icons.chevron_right,
               color: AppTheme.textSecondary,
             ),
-            onTap: () => ToastUtil.show('打开：${item.$2}'),
+            onTap: _showComingSoon,
           ),
         ),
         const SizedBox(height: 16),

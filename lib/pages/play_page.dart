@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../api/playback_ad_api.dart';
 import '../core/app_routes.dart';
 import '../core/constants/app_theme.dart';
 import '../models/episode_model.dart';
+import '../models/playback_ad_model.dart';
 import '../providers/favorite_provider.dart';
 import '../providers/history_provider.dart';
 import '../providers/like_provider.dart';
@@ -16,12 +18,14 @@ import '../widgets/empty_view.dart';
 import '../widgets/loading_view.dart';
 import '../widgets/network_image_view.dart';
 import '../widgets/player_layout.dart';
+import '../utils/url_open_util.dart';
 
 class PlayPageArgs {
-  const PlayPageArgs({required this.dramaId, this.episodeId});
+  const PlayPageArgs({required this.dramaId, this.episodeId, this.episodeNo});
 
   final int dramaId;
   final int? episodeId;
+  final int? episodeNo;
 }
 
 class PlayPage extends StatefulWidget {
@@ -35,18 +39,32 @@ class PlayPage extends StatefulWidget {
 
 class _PlayPageState extends State<PlayPage> {
   bool _playing = true;
-  PlayerSeekProgress _seekProgress = const PlayerSeekProgress.hidden();
+  bool _seekDragLocked = false;
+  bool _seriesEnded = false;
+  final ValueNotifier<PlayerSeekProgress> _seekProgressNotifier =
+      ValueNotifier<PlayerSeekProgress>(const PlayerSeekProgress.hidden());
   final PlayerSeekController _seekController = PlayerSeekController();
   PageController? _episodePageController;
   int _episodePageCount = 0;
+  int _episodePageIndex = 0;
+  bool _ignoreNextPageChanged = false;
   Timer? _watchTimer;
+  Timer? _adTimer;
   int _watchSeconds = 0;
   bool _rewardShown = false;
+  String? _loadedAdEpisodeKey;
+  List<PlaybackAdModel> _playbackAds = const [];
+  final Set<int> _shownPlaybackAdKeys = {};
+  PlaybackAdModel? _activeAd;
+  int _adRemainingSeconds = 0;
+  bool _wasPlayingBeforeAd = false;
 
   @override
   void dispose() {
     _watchTimer?.cancel();
+    _adTimer?.cancel();
     _episodePageController?.dispose();
+    _seekProgressNotifier.dispose();
     super.dispose();
   }
 
@@ -71,6 +89,7 @@ class _PlayPageState extends State<PlayPage> {
       await playerProvider.loadDrama(
         dramaId: widget.args.dramaId,
         episodeId: widget.args.episodeId,
+        episodeNo: widget.args.episodeNo,
       );
       if (!mounted) {
         return;
@@ -79,6 +98,7 @@ class _PlayPageState extends State<PlayPage> {
         drama: playerProvider.drama,
         episode: playerProvider.currentEpisode,
       );
+      unawaited(_loadPlaybackAds(playerProvider));
     });
   }
 
@@ -109,6 +129,7 @@ class _PlayPageState extends State<PlayPage> {
                   onRetry: () => context.read<PlayerProvider>().loadDrama(
                     dramaId: widget.args.dramaId,
                     episodeId: widget.args.episodeId,
+                    episodeNo: widget.args.episodeNo,
                   ),
                 ),
               );
@@ -117,8 +138,9 @@ class _PlayPageState extends State<PlayPage> {
             final total = provider.episodes.isNotEmpty
                 ? provider.episodes.length
                 : drama.displayEpisodeCount;
-            final currentIndex = provider.episodes.indexWhere(
-              (item) => item.id == current?.id,
+            final currentIndex = _currentEpisodeIndex(
+              provider.episodes,
+              current,
             );
             final currentNo = current?.episodeNo == 0
                 ? (currentIndex < 0 ? 1 : currentIndex + 1)
@@ -136,11 +158,20 @@ class _PlayPageState extends State<PlayPage> {
             );
             return PageView.builder(
               controller: _episodePageController,
+              physics: _seekDragLocked
+                  ? const NeverScrollableScrollPhysics()
+                  : const PageScrollPhysics(),
               scrollDirection: Axis.vertical,
               itemCount: provider.episodes.isEmpty
                   ? 1
                   : provider.episodes.length,
-              onPageChanged: (index) => _selectEpisodeByIndex(provider, index),
+              onPageChanged: (index) {
+                if (_ignoreNextPageChanged) {
+                  _ignoreNextPageChanged = false;
+                  return;
+                }
+                _selectEpisodeByIndex(provider, index);
+              },
               itemBuilder: (context, index) {
                 final episode = provider.episodes.isEmpty
                     ? current
@@ -183,13 +214,14 @@ class _PlayPageState extends State<PlayPage> {
     final playUrl = isCurrent
         ? provider.currentPlayUrl
         : episode?.playableUrl ?? '';
-    final seeking = isCurrent && _seekProgress.dragging;
+    final playError = isCurrent ? provider.playError : null;
+    final seeking = isCurrent && _seekDragLocked;
     return GestureDetector(
-      onTap: () {
-        if (_playing) {
-          setState(() => _playing = false);
-        }
-      },
+      behavior: HitTestBehavior.opaque,
+      onTap: () => setState(() {
+        _seriesEnded = false;
+        _playing = !_playing;
+      }),
       child: Stack(
         children: [
           Positioned.fill(
@@ -203,11 +235,7 @@ class _PlayPageState extends State<PlayPage> {
               playing: isCurrent && _playing,
               seekController: isCurrent ? _seekController : null,
               onSeekProgressChanged: isCurrent
-                  ? (progress) {
-                      if (mounted) {
-                        setState(() => _seekProgress = progress);
-                      }
-                    }
+                  ? _handleSeekProgress
                   : null,
               onEnded: isCurrent ? () => _playNextEpisode(provider) : null,
             ),
@@ -254,10 +282,17 @@ class _PlayPageState extends State<PlayPage> {
                 ],
               ),
             ),
-          if (!_playing && isCurrent && !seeking)
+          if (_seriesEnded && isCurrent && !seeking)
+            const Center(child: _SeriesEndedOverlay())
+          else if (playError != null && !seeking)
+            Center(child: _PlayErrorOverlay(message: playError))
+          else if (!_playing && isCurrent && !seeking)
             Center(
               child: GestureDetector(
-                onTap: () => setState(() => _playing = true),
+                onTap: () => setState(() {
+                  _seriesEnded = false;
+                  _playing = true;
+                }),
                 child: Container(
                   width: 70,
                   height: 70,
@@ -283,6 +318,15 @@ class _PlayPageState extends State<PlayPage> {
                 ),
               ),
             ),
+          if (_activeAd != null && isCurrent)
+            Positioned.fill(
+              child: _PlaybackAdOverlay(
+                ad: _activeAd!,
+                remainingSeconds: _adRemainingSeconds,
+                onTap: () => _openActiveAd(_activeAd!),
+                onClose: _dismissPlaybackAd,
+              ),
+            ),
           if (!seeking)
             Positioned(
               right: 14,
@@ -291,10 +335,8 @@ class _PlayPageState extends State<PlayPage> {
                 liked: liked,
                 favorited: favorited,
                 onLike: () => context.read<LikeProvider>().toggle(drama),
-                onComment: () => _showQuickMessage('评论功能开发中'),
                 onFavorite: () =>
                     context.read<FavoriteProvider>().toggle(drama),
-                onShare: () => _showQuickMessage('分享海报已生成'),
               ),
             ),
           if (!seeking)
@@ -311,28 +353,24 @@ class _PlayPageState extends State<PlayPage> {
             left: 10,
             right: 10,
             bottom: selectorBottom,
-            child: _EpisodeSelectorBar(
-              title: drama.displayTitle,
-              currentNo: currentNo,
-              total: total,
-              seekProgress: isCurrent
-                  ? _seekProgress
-                  : const PlayerSeekProgress.hidden(),
-              seekController: isCurrent ? _seekController : null,
-              onTap: () => _showEpisodeSheet(context, provider),
+            child: ValueListenableBuilder<PlayerSeekProgress>(
+              valueListenable: _seekProgressNotifier,
+              builder: (context, seekProgress, _) {
+                return _EpisodeSelectorBar(
+                  title: drama.displayTitle,
+                  currentNo: currentNo,
+                  total: total,
+                  seekProgress: isCurrent
+                      ? seekProgress
+                      : const PlayerSeekProgress.hidden(),
+                  seekController: isCurrent ? _seekController : null,
+                  onDragStateChanged: _setSeekDragLocked,
+                  onTap: () => _showEpisodeSheet(context, provider),
+                );
+              },
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  void _showQuickMessage(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        duration: const Duration(milliseconds: 900),
-        behavior: SnackBarBehavior.floating,
       ),
     );
   }
@@ -342,10 +380,26 @@ class _PlayPageState extends State<PlayPage> {
     required int pageCount,
   }) {
     if (_episodePageController != null && _episodePageCount == pageCount) {
+      if (_episodePageIndex != initialPage) {
+        _episodePageIndex = initialPage;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final controller = _episodePageController;
+          if (!mounted ||
+              controller == null ||
+              !controller.hasClients ||
+              initialPage < 0 ||
+              initialPage >= _episodePageCount) {
+            return;
+          }
+          _ignoreNextPageChanged = true;
+          controller.jumpToPage(initialPage);
+        });
+      }
       return;
     }
     _episodePageController?.dispose();
     _episodePageCount = pageCount;
+    _episodePageIndex = initialPage;
     _episodePageController = PageController(initialPage: initialPage);
   }
 
@@ -359,29 +413,183 @@ class _PlayPageState extends State<PlayPage> {
       return;
     }
     setState(() {
-      _seekProgress = const PlayerSeekProgress.hidden();
+      _seekDragLocked = false;
+      _seriesEnded = false;
       _playing = true;
+      _episodePageIndex = index;
     });
+    _seekProgressNotifier.value = const PlayerSeekProgress.hidden();
     await context.read<HistoryProvider>().recordWatched(
       drama: provider.drama,
       episode: provider.currentEpisode,
     );
+    unawaited(_loadPlaybackAds(provider));
+  }
+
+  void _setSeekDragLocked(bool locked) {
+    if (!mounted || _seekDragLocked == locked) {
+      return;
+    }
+    setState(() => _seekDragLocked = locked);
+  }
+
+  Future<void> _loadPlaybackAds(PlayerProvider provider) async {
+    final dramaId = provider.drama?.id ?? 0;
+    final episodeId = provider.currentEpisode?.id ?? 0;
+    if (dramaId <= 0 || episodeId <= 0) {
+      return;
+    }
+    final key = '$dramaId:$episodeId';
+    if (_loadedAdEpisodeKey == key) {
+      return;
+    }
+    _adTimer?.cancel();
+    if (mounted) {
+      setState(() {
+        _loadedAdEpisodeKey = key;
+        _playbackAds = const [];
+        _shownPlaybackAdKeys.clear();
+        _activeAd = null;
+        _adRemainingSeconds = 0;
+      });
+    } else {
+      _loadedAdEpisodeKey = key;
+    }
+    try {
+      final ads = await PlaybackAdApi.fetchPlaybackAds(
+        dramaId: dramaId,
+        episodeId: episodeId,
+      );
+      ads.sort((a, b) {
+        final byTrigger = a.triggerSecond.compareTo(b.triggerSecond);
+        if (byTrigger != 0) {
+          return byTrigger;
+        }
+        return b.sortWeight.compareTo(a.sortWeight);
+      });
+      if (!mounted || _loadedAdEpisodeKey != key) {
+        return;
+      }
+      setState(() => _playbackAds = ads);
+    } catch (_) {
+      // 广告接口失败不影响正片播放。
+    }
+  }
+
+  void _handleSeekProgress(PlayerSeekProgress progress) {
+    _seekProgressNotifier.value = progress;
+    if (progress.dragging ||
+        _activeAd != null ||
+        !_playing ||
+        _playbackAds.isEmpty) {
+      return;
+    }
+    final positionSecond = progress.position.inSeconds;
+    for (var i = 0; i < _playbackAds.length; i++) {
+      final ad = _playbackAds[i];
+      final key = _adKey(ad, i);
+      if (_shownPlaybackAdKeys.contains(key)) {
+        continue;
+      }
+      if (positionSecond >= ad.triggerSecond) {
+        _showPlaybackAd(ad, key);
+        return;
+      }
+    }
+  }
+
+  int _adKey(PlaybackAdModel ad, int index) {
+    if (ad.id != 0) {
+      return ad.id;
+    }
+    return Object.hash(ad.mediaUrl, ad.triggerSecond, index);
+  }
+
+  void _showPlaybackAd(PlaybackAdModel ad, int key) {
+    _adTimer?.cancel();
+    setState(() {
+      _shownPlaybackAdKeys.add(key);
+      _wasPlayingBeforeAd = _playing;
+      _playing = false;
+      _activeAd = ad;
+      _adRemainingSeconds = ad.safeDisplaySeconds;
+    });
+    _adTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_adRemainingSeconds <= 1) {
+        _dismissPlaybackAd();
+        return;
+      }
+      setState(() => _adRemainingSeconds--);
+    });
+  }
+
+  void _dismissPlaybackAd() {
+    _adTimer?.cancel();
+    _adTimer = null;
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _activeAd = null;
+      _adRemainingSeconds = 0;
+      _playing = _wasPlayingBeforeAd;
+    });
+  }
+
+  Future<void> _openActiveAd(PlaybackAdModel ad) async {
+    if (ad.jumpUrl.trim().isEmpty) {
+      return;
+    }
+    await UrlOpenUtil.open(ad.jumpUrl);
   }
 
   Future<void> _playNextEpisode(PlayerProvider provider) async {
     final episodes = provider.episodes;
     final current = provider.currentEpisode;
-    final index = episodes.indexWhere((episode) => episode.id == current?.id);
+    final index = _currentEpisodeIndex(episodes, current);
     final nextIndex = index + 1;
     if (nextIndex <= 0 || nextIndex >= episodes.length) {
+      if (mounted) {
+        setState(() {
+          _seriesEnded = true;
+          _playing = false;
+          _seekDragLocked = false;
+        });
+      }
       return;
     }
+    _ignoreNextPageChanged = true;
     await _episodePageController?.animateToPage(
       nextIndex,
       duration: const Duration(milliseconds: 260),
       curve: Curves.easeOutCubic,
     );
     await _selectEpisodeByIndex(provider, nextIndex);
+  }
+
+  int _currentEpisodeIndex(
+    List<EpisodeModel> episodes,
+    EpisodeModel? current,
+  ) {
+    if (current == null || episodes.isEmpty) {
+      return -1;
+    }
+    if (current.id > 0) {
+      final index = episodes.indexWhere((episode) => episode.id == current.id);
+      if (index >= 0) {
+        return index;
+      }
+    }
+    if (current.episodeNo > 0) {
+      return episodes.indexWhere(
+        (episode) => episode.episodeNo == current.episodeNo,
+      );
+    }
+    return -1;
   }
 
   void _showGoldRewardToast(BuildContext context) {
@@ -506,21 +714,20 @@ class _PlayPageState extends State<PlayPage> {
                         ),
                     itemBuilder: (context, index) {
                       final episode = episodes[index];
-                      final selected =
-                          provider.currentEpisode?.id == episode.id;
                       final episodeNo = episode.episodeNo == 0
                           ? index + 1
                           : episode.episodeNo;
+                      final currentEpisode = provider.currentEpisode;
+                      final selected = episode.id > 0
+                          ? currentEpisode?.id == episode.id
+                          : currentEpisode?.episodeNo == episodeNo;
                       return _EpisodeButton(
                         text: '$episodeNo',
                         selected: selected,
                         onTap: () async {
                           Navigator.pop(sheetContext);
-                          await _episodePageController?.animateToPage(
-                            index,
-                            duration: const Duration(milliseconds: 260),
-                            curve: Curves.easeOutCubic,
-                          );
+                          _ignoreNextPageChanged = true;
+                          _episodePageController?.jumpToPage(index);
                           await _selectEpisodeByIndex(provider, index);
                         },
                       );
@@ -592,22 +799,258 @@ class _PlayerText extends StatelessWidget {
   }
 }
 
+class _PlaybackAdOverlay extends StatelessWidget {
+  const _PlaybackAdOverlay({
+    required this.ad,
+    required this.remainingSeconds,
+    required this.onTap,
+    required this.onClose,
+  });
+
+  final PlaybackAdModel ad;
+  final int remainingSeconds;
+  final VoidCallback onTap;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.black.withValues(alpha: 0.78),
+      child: SafeArea(
+        child: Stack(
+          children: [
+            Center(
+              child: GestureDetector(
+                onTap: onTap,
+                child: Container(
+                  width: MediaQuery.of(context).size.width * 0.84,
+                  constraints: const BoxConstraints(maxWidth: 360),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF180306),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: AppTheme.brandGold.withValues(alpha: 0.42),
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.38),
+                        blurRadius: 26,
+                        offset: const Offset(0, 12),
+                      ),
+                    ],
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      AspectRatio(
+                        aspectRatio: ad.isVideo ? 16 / 9 : 4 / 3,
+                        child: ad.isVideo
+                            ? PlayerLayout(
+                                playUrl: ad.mediaUrl,
+                                title: ad.displayTitle,
+                                aspectRatio: 16 / 9,
+                                playing: true,
+                              )
+                            : NetworkImageView(
+                                url: ad.mediaUrl,
+                                borderRadius: 0,
+                                fit: BoxFit.cover,
+                              ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                ad.displayTitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                            ),
+                            if (ad.jumpUrl.trim().isNotEmpty) ...[
+                              const SizedBox(width: 8),
+                              const Text(
+                                '点击查看',
+                                style: TextStyle(
+                                  color: AppTheme.brandGold,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              right: 16,
+              top: 12,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.56),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: Colors.white24),
+                ),
+                child: Text(
+                  '广告 ${remainingSeconds.clamp(0, 999)}s',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              right: 16,
+              top: 54,
+              child: IconButton(
+                onPressed: onClose,
+                icon: const Icon(Icons.close, color: Colors.white),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SeriesEndedOverlay extends StatelessWidget {
+  const _SeriesEndedOverlay();
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 70,
+          height: 70,
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.28),
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.72),
+              width: 1.4,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.26),
+                blurRadius: 18,
+              ),
+            ],
+          ),
+          child: const Icon(
+            Icons.pause_rounded,
+            color: Colors.white,
+            size: 42,
+          ),
+        ),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.62),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+          ),
+          child: const Text(
+            '当前剧集已播放完毕',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 14,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _PlayErrorOverlay extends StatelessWidget {
+  const _PlayErrorOverlay({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 260),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.66),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+      ),
+      child: Text(
+        message,
+        textAlign: TextAlign.center,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 14,
+          height: 1.35,
+          fontWeight: FontWeight.w900,
+        ),
+      ),
+    );
+  }
+}
+
+// ignore: unused_element
+class _SeriesEndedTip extends StatelessWidget {
+  const _SeriesEndedTip();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.62),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+      ),
+      child: const Text(
+        '当前剧集已播放完毕',
+        style: TextStyle(
+          color: Colors.white,
+          fontSize: 14,
+          fontWeight: FontWeight.w900,
+        ),
+      ),
+    );
+  }
+}
+
 class _PlayerActionRail extends StatelessWidget {
   const _PlayerActionRail({
     required this.liked,
     required this.favorited,
     required this.onLike,
-    required this.onComment,
     required this.onFavorite,
-    required this.onShare,
   });
 
   final bool liked;
   final bool favorited;
   final VoidCallback onLike;
-  final VoidCallback onComment;
   final VoidCallback onFavorite;
-  final VoidCallback onShare;
 
   @override
   Widget build(BuildContext context) {
@@ -621,20 +1064,10 @@ class _PlayerActionRail extends StatelessWidget {
           onTap: onLike,
         ),
         _PlayerActionButton(
-          icon: Icons.mode_comment_outlined,
-          label: '评论',
-          onTap: onComment,
-        ),
-        _PlayerActionButton(
           icon: favorited ? Icons.star : Icons.star_border,
           label: '收藏',
           active: favorited,
           onTap: onFavorite,
-        ),
-        _PlayerActionButton(
-          icon: Icons.share_rounded,
-          label: '转发',
-          onTap: onShare,
         ),
       ],
     );
@@ -702,6 +1135,7 @@ class _EpisodeSelectorBar extends StatelessWidget {
     required this.total,
     required this.seekProgress,
     required this.seekController,
+    required this.onDragStateChanged,
     required this.onTap,
   });
 
@@ -710,19 +1144,20 @@ class _EpisodeSelectorBar extends StatelessWidget {
   final int total;
   final PlayerSeekProgress seekProgress;
   final PlayerSeekController? seekController;
+  final ValueChanged<bool> onDragStateChanged;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final dragging = seekProgress.dragging;
     return SizedBox(
-      height: dragging ? 32 : 50,
+      height: dragging ? 36 : 40,
       child: Stack(
         fit: StackFit.expand,
       children: [
         if (!dragging)
           Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
                 color: Colors.black.withValues(alpha: 0.78),
                 borderRadius: BorderRadius.circular(8),
@@ -741,7 +1176,11 @@ class _EpisodeSelectorBar extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const Icon(Icons.keyboard_arrow_up, color: Colors.white),
+                  const Icon(
+                    Icons.keyboard_arrow_up,
+                    color: Colors.white,
+                    size: 20,
+                  ),
                 ],
               ),
             ),
@@ -750,6 +1189,7 @@ class _EpisodeSelectorBar extends StatelessWidget {
             progress: seekProgress,
             seekController: seekController,
             onTap: onTap,
+            onDragStateChanged: onDragStateChanged,
             height: 4,
           ),
         ),

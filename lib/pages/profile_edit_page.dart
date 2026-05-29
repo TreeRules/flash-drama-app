@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../core/app_routes.dart';
@@ -17,7 +18,6 @@ class ProfileEditPage extends StatefulWidget {
 class _ProfileEditPageState extends State<ProfileEditPage> {
   late final TextEditingController _nicknameController;
   late final TextEditingController _signatureController;
-  late int _gender;
 
   @override
   void initState() {
@@ -27,7 +27,6 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
       text: user?.displayName == '未登录用户' ? '' : user?.displayName ?? '',
     );
     _signatureController = TextEditingController(text: user?.signature ?? '');
-    _gender = user?.gender ?? 0;
   }
 
   @override
@@ -47,60 +46,13 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
     await context.read<UserProvider>().updateLocalProfile(
       nickname: nickname,
       signature: signature,
-      gender: _gender,
+      gender: context.read<UserProvider>().user?.gender ?? 0,
     );
     if (!mounted) {
       return;
     }
     ToastUtil.show('资料已保存');
     AppRoutes.back(context);
-  }
-
-  Future<void> _selectGender() async {
-    final selected = await showModalBottomSheet<int>(
-      context: context,
-      backgroundColor: const Color(0xFF2A090D),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text(
-                '选择性别',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-              const SizedBox(height: 12),
-              _GenderOption(
-                label: '男',
-                selected: _gender == 1,
-                onTap: () => Navigator.of(context).pop(1),
-              ),
-              _GenderOption(
-                label: '女',
-                selected: _gender == 2,
-                onTap: () => Navigator.of(context).pop(2),
-              ),
-              _GenderOption(
-                label: '保密',
-                selected: _gender == 0,
-                onTap: () => Navigator.of(context).pop(0),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (selected != null && mounted) {
-      setState(() => _gender = selected);
-    }
   }
 
   @override
@@ -154,52 +106,59 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                 ),
               ),
               Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
-                  children: [
-                    Center(child: _AvatarEditor(user: user)),
-                    const SizedBox(height: 28),
-                    _EditGroup(
-                      children: [
-                        _EditTextRow(
-                          label: '昵称',
-                          controller: _nicknameController,
-                          hintText: '请输入昵称',
-                          maxLength: 16,
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final topPadding = (constraints.maxHeight * 0.15).clamp(
+                      44.0,
+                      112.0,
+                    );
+                    return SingleChildScrollView(
+                      padding: EdgeInsets.fromLTRB(16, topPadding, 16, 44),
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 420),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Center(child: _AvatarEditor(user: user)),
+                              const SizedBox(height: 30),
+                              _EditGroup(
+                                children: [
+                                  _EditTextRow(
+                                    label: '昵称',
+                                    controller: _nicknameController,
+                                    hintText: '请输入昵称',
+                                    maxLength: 10,
+                                    maxLines: 1,
+                                  ),
+                                  _EditTextRow(
+                                    label: '签名',
+                                    controller: _signatureController,
+                                    hintText: '介绍一下自己吧',
+                                    maxLength: 20,
+                                    minLines: 1,
+                                    maxLines: 3,
+                                    showDivider: false,
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 22),
+                              const Text(
+                                '个人信息不用于个性化推荐，仅丰富主页内容',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: AppTheme.textDim,
+                                  fontSize: 12,
+                                  height: 1.4,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                        _EditTextRow(
-                          label: '签名',
-                          controller: _signatureController,
-                          hintText: '介绍一下自己吧',
-                          maxLength: 30,
-                        ),
-                        _EditActionRow(
-                          label: '性别',
-                          value: _genderText(_gender),
-                          placeholder: '选择性别',
-                          onTap: _selectGender,
-                        ),
-                        _EditActionRow(
-                          label: '背景图',
-                          value: user?.backgroundImageUrl.isNotEmpty == true
-                              ? '已设置'
-                              : '',
-                          placeholder: '未设置',
-                          onTap: () => ToastUtil.show('背景图暂未开放'),
-                          showDivider: false,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 134),
-                    const Text(
-                      '个人信息不用于个性化推荐，仅丰富主页内容',
-                      style: TextStyle(
-                        color: AppTheme.textDim,
-                        fontSize: 12,
-                        height: 1.4,
                       ),
-                    ),
-                  ],
+                    );
+                  },
                 ),
               ),
             ],
@@ -208,14 +167,6 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
       ),
     );
   }
-}
-
-String _genderText(int gender) {
-  return switch (gender) {
-    1 => '男',
-    2 => '女',
-    _ => '',
-  };
 }
 
 class _AvatarEditor extends StatelessWidget {
@@ -229,8 +180,9 @@ class _AvatarEditor extends StatelessWidget {
       clipBehavior: Clip.none,
       children: [
         Container(
-          width: 86,
-          height: 86,
+          width: 92,
+          height: 92,
+          padding: const EdgeInsets.all(4),
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             gradient: AppTheme.flameGradient,
@@ -244,7 +196,6 @@ class _AvatarEditor extends StatelessWidget {
             ],
           ),
           child: CircleAvatar(
-            radius: 40,
             backgroundColor: const Color(0xFF321015),
             backgroundImage: user?.avatarUrl.isNotEmpty == true
                 ? NetworkImage(user!.avatarUrl)
@@ -290,7 +241,7 @@ class _EditGroup extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: const Color(0xFF2A090D).withValues(alpha: 0.95),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppTheme.brandRed.withValues(alpha: 0.18)),
       ),
       child: Column(children: children),
@@ -298,168 +249,149 @@ class _EditGroup extends StatelessWidget {
   }
 }
 
-class _EditTextRow extends StatelessWidget {
+class _EditTextRow extends StatefulWidget {
   const _EditTextRow({
     required this.label,
     required this.controller,
     required this.hintText,
     required this.maxLength,
+    this.minLines,
+    this.maxLines = 1,
+    this.showDivider = true,
   });
 
   final String label;
   final TextEditingController controller;
   final String hintText;
   final int maxLength;
-
-  @override
-  Widget build(BuildContext context) {
-    return _EditRowShell(
-      label: label,
-      showDivider: true,
-      child: TextField(
-        controller: controller,
-        maxLength: maxLength,
-        textAlign: TextAlign.left,
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 15,
-          fontWeight: FontWeight.w800,
-        ),
-        decoration: InputDecoration(
-          isDense: true,
-          filled: false,
-          border: InputBorder.none,
-          enabledBorder: InputBorder.none,
-          focusedBorder: InputBorder.none,
-          hintText: hintText,
-          hintStyle: const TextStyle(
-            color: AppTheme.textDim,
-            fontWeight: FontWeight.w700,
-          ),
-          counterText: '',
-          contentPadding: EdgeInsets.zero,
-        ),
-      ),
-    );
-  }
-}
-
-class _EditActionRow extends StatelessWidget {
-  const _EditActionRow({
-    required this.label,
-    required this.value,
-    required this.placeholder,
-    required this.onTap,
-    this.showDivider = true,
-  });
-
-  final String label;
-  final String value;
-  final String placeholder;
-  final VoidCallback onTap;
+  final int? minLines;
+  final int maxLines;
   final bool showDivider;
 
   @override
-  Widget build(BuildContext context) {
-    return _EditRowShell(
-      label: label,
-      showDivider: showDivider,
-      child: InkWell(
-        onTap: onTap,
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                value.isNotEmpty ? value : placeholder,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: value.isNotEmpty ? Colors.white : AppTheme.textDim,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-            const Icon(
-              Icons.chevron_right_rounded,
-              color: AppTheme.textSecondary,
-              size: 22,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  State<_EditTextRow> createState() => _EditTextRowState();
 }
 
-class _EditRowShell extends StatelessWidget {
-  const _EditRowShell({
-    required this.label,
-    required this.child,
-    required this.showDivider,
-  });
+class _EditTextRowState extends State<_EditTextRow> {
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_refreshCounter);
+  }
 
-  final String label;
-  final Widget child;
-  final bool showDivider;
+  @override
+  void didUpdateWidget(covariant _EditTextRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_refreshCounter);
+      widget.controller.addListener(_refreshCounter);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_refreshCounter);
+    super.dispose();
+  }
+
+  void _refreshCounter() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final isMultiline = widget.maxLines > 1;
     return Container(
-      height: 56,
-      padding: const EdgeInsets.only(left: 12),
+      constraints: BoxConstraints(minHeight: isMultiline ? 82 : 58),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
       decoration: BoxDecoration(
-        border: showDivider
+        border: widget.showDivider
             ? Border(
                 bottom: BorderSide(color: Colors.white.withValues(alpha: 0.06)),
               )
             : null,
       ),
-      child: Row(
+      child: Stack(
         children: [
-          SizedBox(
-            width: 78,
+          Padding(
+            padding: const EdgeInsets.only(right: 44),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 62,
+                  height: 24,
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      widget.label,
+                      style: const TextStyle(
+                        color: AppTheme.textSecondary,
+                        fontSize: 15,
+                        height: 1.2,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: TextField(
+                    controller: widget.controller,
+                    maxLength: widget.maxLength,
+                    minLines: widget.minLines,
+                    maxLines: widget.maxLines,
+                    textAlign: TextAlign.left,
+                    keyboardType: isMultiline
+                        ? TextInputType.multiline
+                        : TextInputType.text,
+                    textInputAction: isMultiline
+                        ? TextInputAction.newline
+                        : TextInputAction.done,
+                    inputFormatters: [
+                      LengthLimitingTextInputFormatter(widget.maxLength),
+                    ],
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 15,
+                      height: 1.2,
+                      fontWeight: FontWeight.w800,
+                    ),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      filled: false,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      hintText: widget.hintText,
+                      hintStyle: const TextStyle(
+                        color: AppTheme.textDim,
+                        fontWeight: FontWeight.w700,
+                      ),
+                      counterText: '',
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Positioned(
+            right: 0,
+            bottom: 0,
             child: Text(
-              label,
+              '${widget.controller.text.characters.length}/${widget.maxLength}',
               style: const TextStyle(
-                color: AppTheme.textSecondary,
-                fontSize: 15,
-                fontWeight: FontWeight.w800,
+                color: AppTheme.textDim,
+                fontSize: 11,
+                height: 1,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ),
-          Expanded(child: child),
         ],
       ),
-    );
-  }
-}
-
-class _GenderOption extends StatelessWidget {
-  const _GenderOption({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return ListTile(
-      onTap: onTap,
-      title: Text(
-        label,
-        style: const TextStyle(
-          color: Colors.white,
-          fontWeight: FontWeight.w800,
-        ),
-      ),
-      trailing: selected
-          ? const Icon(Icons.check_rounded, color: AppTheme.brandGold)
-          : null,
     );
   }
 }

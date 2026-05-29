@@ -78,7 +78,8 @@ class PlayerSeekController {
 
   void beginSeek() => _state?._beginExternalSeek();
 
-  void updateSeek(double value) => _state?._updateExternalSeek(value);
+  void updateSeek(double value, {bool live = true}) =>
+      _state?._updateExternalSeek(value, live: live);
 
   Future<void> endSeek() async => _state?._endExternalSeek();
 
@@ -159,6 +160,7 @@ class PlayerSeekBar extends StatelessWidget {
     required this.progress,
     this.seekController,
     this.onTap,
+    this.onDragStateChanged,
     this.height = 3,
     this.color = AppTheme.brandRed,
   });
@@ -166,6 +168,7 @@ class PlayerSeekBar extends StatelessWidget {
   final PlayerSeekProgress progress;
   final PlayerSeekController? seekController;
   final VoidCallback? onTap;
+  final ValueChanged<bool>? onDragStateChanged;
   final double height;
   final Color color;
 
@@ -175,6 +178,7 @@ class PlayerSeekBar extends StatelessWidget {
       progress: progress,
       seekController: seekController,
       onTap: onTap,
+      onDragStateChanged: onDragStateChanged,
       height: height,
       color: color,
     );
@@ -186,6 +190,7 @@ class _PlayerSeekBarBody extends StatefulWidget {
     required this.progress,
     required this.seekController,
     required this.onTap,
+    required this.onDragStateChanged,
     required this.height,
     required this.color,
   });
@@ -193,6 +198,7 @@ class _PlayerSeekBarBody extends StatefulWidget {
   final PlayerSeekProgress progress;
   final PlayerSeekController? seekController;
   final VoidCallback? onTap;
+  final ValueChanged<bool>? onDragStateChanged;
   final double height;
   final Color color;
 
@@ -202,17 +208,21 @@ class _PlayerSeekBarBody extends StatefulWidget {
 
 class _PlayerSeekBarBodyState extends State<_PlayerSeekBarBody> {
   static const double _tapSlop = 3;
+  static const Duration _liveSeekInterval = Duration(milliseconds: 120);
 
   bool _dragging = false;
+  bool _dragMoved = false;
   double? _previewValue;
   Offset? _downPosition;
+  DateTime? _lastLiveSeekAt;
 
   @override
   Widget build(BuildContext context) {
     final dragging = _dragging || widget.progress.dragging;
-    final value = _previewValue ?? widget.progress.value;
+    final displayValue = _previewValue ?? widget.progress.value;
     final previewPosition = Duration(
-      milliseconds: (widget.progress.duration.inMilliseconds * value).round(),
+      milliseconds: (widget.progress.duration.inMilliseconds * displayValue)
+          .round(),
     );
     final child = SizedBox(
       height: dragging ? 32 : 20,
@@ -238,7 +248,7 @@ class _PlayerSeekBarBodyState extends State<_PlayerSeekBarBody> {
             child: ClipRRect(
               borderRadius: BorderRadius.circular(999),
               child: LinearProgressIndicator(
-                value: value,
+                value: displayValue,
                 minHeight: widget.height,
                 backgroundColor: Colors.white.withValues(alpha: 0.22),
                 valueColor: AlwaysStoppedAnimation<Color>(widget.color),
@@ -253,48 +263,96 @@ class _PlayerSeekBarBodyState extends State<_PlayerSeekBarBody> {
     if (seekController == null) {
       return child;
     }
-    return Listener(
+    return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onPointerDown: (event) {
-        _downPosition = event.position;
-        seekController.beginSeek();
-        _updateFromGlobalPosition(event.position, context);
-      },
-      onPointerMove: (event) =>
-          _updateFromGlobalPosition(event.position, context),
-      onPointerUp: (event) {
-        final downPosition = _downPosition;
-        final isTap = downPosition != null &&
-            (event.position - downPosition).distance <= _tapSlop;
-        _downPosition = null;
-        if (isTap && widget.onTap != null) {
-          seekController.cancelSeek();
-          widget.onTap?.call();
-        } else {
-          seekController.endSeek();
-        }
-        if (mounted) {
-          setState(() {
-            _dragging = false;
-            _previewValue = null;
-          });
-        }
-      },
-      onPointerCancel: (_) {
-        _downPosition = null;
-        if (mounted) {
-          setState(() {
-            _dragging = false;
-            _previewValue = null;
-          });
-        }
-        seekController.cancelSeek();
-      },
-      child: child,
+      onTap: () {},
+      child: Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: (event) {
+          _downPosition = event.position;
+          _dragMoved = false;
+          _lastLiveSeekAt = null;
+        },
+        onPointerMove: (event) {
+          final downPosition = _downPosition;
+          if (downPosition == null) {
+            return;
+          }
+          if (!_dragMoved &&
+              (event.position - downPosition).distance > _tapSlop) {
+            _dragMoved = true;
+            widget.onDragStateChanged?.call(true);
+            seekController.beginSeek();
+          }
+          if (_dragMoved) {
+            _updateFromGlobalPosition(
+              event.position,
+              context,
+              live: _shouldLiveSeek(),
+            );
+          }
+        },
+        onPointerUp: (event) {
+          final downPosition = _downPosition;
+          final didDrag = _dragMoved;
+          final isTap = downPosition != null &&
+              !didDrag &&
+              (event.position - downPosition).distance <= _tapSlop;
+          _downPosition = null;
+          _dragMoved = false;
+          _lastLiveSeekAt = null;
+          if (isTap && widget.onTap != null) {
+            widget.onTap?.call();
+          } else if (didDrag) {
+            seekController.endSeek();
+          }
+          if (didDrag) {
+            widget.onDragStateChanged?.call(false);
+          }
+          if (mounted) {
+            setState(() {
+              _dragging = false;
+              _previewValue = null;
+            });
+          }
+        },
+        onPointerCancel: (_) {
+          final didDrag = _dragMoved;
+          _downPosition = null;
+          _dragMoved = false;
+          _lastLiveSeekAt = null;
+          if (didDrag) {
+            widget.onDragStateChanged?.call(false);
+            seekController.cancelSeek();
+          }
+          if (mounted) {
+            setState(() {
+              _dragging = false;
+              _previewValue = null;
+            });
+          }
+        },
+        child: child,
+      ),
     );
   }
 
-  void _updateFromGlobalPosition(Offset position, BuildContext context) {
+  bool _shouldLiveSeek() {
+    final now = DateTime.now();
+    final lastLiveSeekAt = _lastLiveSeekAt;
+    if (lastLiveSeekAt != null &&
+        now.difference(lastLiveSeekAt) < _liveSeekInterval) {
+      return false;
+    }
+    _lastLiveSeekAt = now;
+    return true;
+  }
+
+  void _updateFromGlobalPosition(
+    Offset position,
+    BuildContext context, {
+    required bool live,
+  }) {
     final box = context.findRenderObject() as RenderBox?;
     final width = box?.size.width ?? 0;
     if (box == null || width <= 0) {
@@ -302,11 +360,15 @@ class _PlayerSeekBarBodyState extends State<_PlayerSeekBarBody> {
     }
     final local = box.globalToLocal(position);
     final value = (local.dx / width).clamp(0.0, 1.0);
+    final oldValue = _previewValue;
+    if (oldValue != null && (oldValue - value).abs() < 0.001) {
+      return;
+    }
     setState(() {
       _dragging = true;
       _previewValue = value;
     });
-    widget.seekController?.updateSeek(value);
+    widget.seekController?.updateSeek(value, live: live);
   }
 }
 
@@ -319,6 +381,9 @@ class _PlayerLayoutState extends State<PlayerLayout> {
   String _activeUrl = '';
   Duration _seekStartPosition = Duration.zero;
   Duration _seekPreviewPosition = Duration.zero;
+  Duration? _queuedLiveSeekPosition;
+  Future<void>? _liveSeekFuture;
+  bool _liveSeekInFlight = false;
   int _lastEmittedPositionMs = -100000;
   bool _endedNotified = false;
 
@@ -402,6 +467,9 @@ class _PlayerLayoutState extends State<PlayerLayout> {
     _videoController?.dispose();
     _chewieController = null;
     _videoController = null;
+    _queuedLiveSeekPosition = null;
+    _liveSeekFuture = null;
+    _liveSeekInFlight = false;
   }
 
   void _syncPlayback() {
@@ -507,18 +575,21 @@ class _PlayerLayoutState extends State<PlayerLayout> {
     _emitSeekProgress(visible: true);
   }
 
-  void _updateExternalSeek(double value) {
+  void _updateExternalSeek(double value, {required bool live}) {
     final controller = _videoController;
     if (!_seeking || !_canSeek(controller)) {
       return;
     }
     final duration = controller!.value.duration;
-    final clamped = (duration.inMilliseconds * value).round().clamp(
+    final targetMs = (duration.inMilliseconds * value).round().clamp(
       0,
       duration.inMilliseconds,
     );
-    _seekPreviewPosition = Duration(milliseconds: clamped);
+    _seekPreviewPosition = Duration(milliseconds: targetMs);
     _emitSeekProgress(visible: true);
+    if (live) {
+      _seekLiveTo(_seekPreviewPosition);
+    }
   }
 
   Future<void> _endExternalSeek() async {
@@ -531,8 +602,10 @@ class _PlayerLayoutState extends State<PlayerLayout> {
     final shouldResume = _wasPlayingBeforeSeek && widget.playing;
     _endedNotified = false;
     _seeking = false;
-    _emitSeekPreview(dragging: false);
+    _queuedLiveSeekPosition = null;
+    _emitSeekProgressAt(target, dragging: false);
     try {
+      await _liveSeekFuture;
       await controller!.seekTo(target);
       if (shouldResume) {
         await controller.play();
@@ -547,11 +620,12 @@ class _PlayerLayoutState extends State<PlayerLayout> {
 
   void _cancelExternalSeek() {
     final controller = _videoController;
+    _queuedLiveSeekPosition = null;
     if (controller != null && _wasPlayingBeforeSeek && widget.playing) {
       controller.play();
     }
     _seeking = false;
-    _emitSeekPreview(dragging: false);
+    _emitSeekProgress(visible: true, dragging: false);
   }
 
   bool _canSeek(VideoPlayerController? controller) {
@@ -562,19 +636,55 @@ class _PlayerLayoutState extends State<PlayerLayout> {
     return duration > Duration.zero;
   }
 
-  void _emitSeekProgress({required bool visible}) {
-    _emitSeekPreview(dragging: _seeking);
+  void _emitSeekProgress({required bool visible, bool? dragging}) {
+    final controller = _videoController;
+    if (controller == null || !controller.value.isInitialized) {
+      return;
+    }
+    final position = _seeking
+        ? _seekPreviewPosition
+        : controller.value.position;
+    _emitSeekProgressAt(position, dragging: dragging ?? _seeking);
   }
 
-  void _emitSeekPreview({required bool dragging}) {
+  void _emitSeekProgressAt(Duration position, {required bool dragging}) {
     widget.onSeekProgressChanged?.call(
       PlayerSeekProgress(
         visible: true,
-        position: _seekPreviewPosition,
+        position: position,
         duration: _videoController?.value.duration ?? Duration.zero,
         dragging: dragging,
       ),
     );
+  }
+
+  void _seekLiveTo(Duration target) {
+    if (_liveSeekInFlight) {
+      _queuedLiveSeekPosition = target;
+      return;
+    }
+    _liveSeekFuture = _performLiveSeek(target);
+    unawaited(_liveSeekFuture);
+  }
+
+  Future<void> _performLiveSeek(Duration target) async {
+    final controller = _videoController;
+    if (!_seeking || !_canSeek(controller)) {
+      return;
+    }
+    _liveSeekInFlight = true;
+    try {
+      await controller!.seekTo(target);
+    } catch (_) {
+      // Keep drag feedback responsive even if the platform drops a seek.
+    } finally {
+      _liveSeekInFlight = false;
+      final queuedTarget = _queuedLiveSeekPosition;
+      _queuedLiveSeekPosition = null;
+      if (queuedTarget != null && _seeking && _canSeek(_videoController)) {
+        _seekLiveTo(queuedTarget);
+      }
+    }
   }
 
   void _handleVideoProgress() {

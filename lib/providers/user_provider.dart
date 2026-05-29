@@ -43,14 +43,18 @@ class UserProvider extends ChangeNotifier {
     }
   }
 
-  Future<bool> loginBySms({
-    required String mobile,
-    required String code,
+  Future<bool> loginByEmailPassword({
+    required String email,
+    required String password,
   }) async {
     _loading = true;
     notifyListeners();
     try {
-      final result = await AuthApi.loginBySms(mobile: mobile, code: code);
+      final result = await AuthApi.loginByEmailPassword(
+        email: email,
+        password: password,
+        showError: false,
+      );
       await CacheUtil.saveToken(
         token: result.tokenValue,
         tokenName: result.tokenName,
@@ -78,6 +82,7 @@ class UserProvider extends ChangeNotifier {
     _user = UserModel(
       id: 10086,
       mobileMasked: masked,
+      emailMasked: account.contains('@') ? masked : '',
       nickname: '闪燃用户',
       avatarUrl: '',
       coinBalance: 0,

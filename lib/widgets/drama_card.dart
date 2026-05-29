@@ -28,7 +28,7 @@ class DramaCard extends StatelessWidget {
           ? AppRoutes.toPlay(context, dramaId: drama.id)
           : AppRoutes.toDetail(context, dramaId: drama.id, initialDrama: drama),
       child: Container(
-        padding: const EdgeInsets.all(6),
+        padding: const EdgeInsets.all(5),
         decoration: BoxDecoration(
           color: const Color(0xFF30090D).withValues(alpha: 0.92),
           borderRadius: BorderRadius.circular(12),
@@ -47,27 +47,24 @@ class DramaCard extends StatelessWidget {
             AspectRatio(
               aspectRatio: 3 / 4,
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(9),
+                borderRadius: BorderRadius.circular(8),
                 child: Stack(
+                  fit: StackFit.expand,
                   children: [
-                    Positioned.fill(
-                      child: NetworkImageView(
-                        url: drama.coverUrl,
-                        borderRadius: 0,
-                      ),
+                    NetworkImageView(
+                      url: drama.coverUrl,
+                      borderRadius: 0,
                     ),
-                    Positioned.fill(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [
-                              Colors.black.withValues(alpha: 0.10),
-                              Colors.transparent,
-                              Colors.black.withValues(alpha: 0.62),
-                            ],
-                          ),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.black.withValues(alpha: 0.10),
+                            Colors.transparent,
+                            Colors.black.withValues(alpha: 0.62),
+                          ],
                         ),
                       ),
                     ),
@@ -87,41 +84,43 @@ class DramaCard extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(height: 3),
+            const SizedBox(height: 2),
             SizedBox(
-              height: 30,
+              height: 18,
               child: Text(
                 drama.displayTitle,
-                maxLines: 2,
+                maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.titleSmall?.copyWith(
                   color: Colors.white,
                   fontSize: 13,
-                  height: 1.08,
+                  height: 1.0,
                   fontWeight: FontWeight.w900,
                 ),
               ),
             ),
-            const SizedBox(height: 2),
-            Row(
-              children: [
-                _AccessLabel(text: _accessText(drama)),
-                const Spacer(),
-                const Icon(
-                  Icons.local_fire_department,
-                  color: AppTheme.brandGold,
-                  size: 13,
-                ),
-                const SizedBox(width: 3),
-                Text(
-                  _playText(drama),
-                  style: const TextStyle(
-                    color: AppTheme.textSecondary,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
+            SizedBox(
+              height: 18,
+              child: Row(
+                children: [
+                  _AccessLabel(text: _accessText(drama)),
+                  const Spacer(),
+                  const Icon(
+                    Icons.local_fire_department,
+                    color: AppTheme.brandGold,
+                    size: 13,
                   ),
-                ),
-              ],
+                  const SizedBox(width: 3),
+                  Text(
+                    _playText(drama),
+                    style: const TextStyle(
+                      color: AppTheme.textSecondary,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ),

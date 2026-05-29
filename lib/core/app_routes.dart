@@ -9,6 +9,7 @@ import '../pages/member_center_page.dart';
 import '../pages/play_page.dart';
 import '../pages/profile_edit_page.dart';
 import '../pages/profile_page.dart';
+import '../pages/register_page.dart';
 import '../pages/search_page.dart';
 import '../pages/splash_page.dart';
 
@@ -18,6 +19,7 @@ class AppRoutes {
   static const String home = '/';
   static const String splash = '/splash';
   static const String login = '/login';
+  static const String register = '/register';
   static const String category = '/category';
   static const String detail = '/detail';
   static const String play = '/play';
@@ -34,6 +36,8 @@ class AppRoutes {
         return MaterialPageRoute(builder: (_) => const MainShellPage());
       case login:
         return MaterialPageRoute(builder: (_) => const LoginPage());
+      case register:
+        return MaterialPageRoute(builder: (_) => const RegisterPage());
       case category:
         return MaterialPageRoute(builder: (_) => const CategoryPage());
       case search:
@@ -77,11 +81,16 @@ class AppRoutes {
     BuildContext context, {
     required int dramaId,
     int? episodeId,
+    int? episodeNo,
   }) {
     return push<T>(
       context,
       play,
-      arguments: PlayPageArgs(dramaId: dramaId, episodeId: episodeId),
+      arguments: PlayPageArgs(
+        dramaId: dramaId,
+        episodeId: episodeId,
+        episodeNo: episodeNo,
+      ),
     );
   }
 

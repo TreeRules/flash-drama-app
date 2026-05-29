@@ -125,7 +125,7 @@ class DioClient {
       final response = await request();
       final responseData = _normalize(response.data);
       final apiResponse = ApiResponse<dynamic>.fromJson(responseData);
-      if (apiResponse.code != AppConstants.successCode) {
+      if (!AppConstants.successCodes.contains(apiResponse.code)) {
         if (apiResponse.code == AppConstants.unauthorizedCode) {
           await CacheUtil.clearToken();
         }

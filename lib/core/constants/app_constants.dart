@@ -2,6 +2,7 @@ class AppConstants {
   AppConstants._();
 
   static const int successCode = 200;
+  static const Set<int> successCodes = {0, 200};
   static const int unauthorizedCode = 401;
   static const String tokenKey = 'flash_drama_token';
   static const String tokenNameKey = 'flash_drama_token_name';
@@ -13,7 +14,7 @@ class AppConstants {
     if (defined.isNotEmpty) {
       return defined;
     }
-    return 'http://192.168.2.119:8080';
+    return 'http://192.168.2.119:9090';
   }
 
   static String resolveResourceUrl(String url) {
@@ -35,7 +36,15 @@ class AppConstants {
     if (uri.host == 'localhost' ||
         uri.host == '127.0.0.1' ||
         uri.host == '0.0.0.0') {
-      return uri.replace(host: baseUri.host).toString();
+      return Uri(
+        scheme: baseUri.scheme,
+        userInfo: uri.userInfo,
+        host: baseUri.host,
+        port: baseUri.hasPort ? baseUri.port : 0,
+        path: uri.path,
+        query: uri.query,
+        fragment: uri.fragment,
+      ).toString();
     }
 
     return trimmed;

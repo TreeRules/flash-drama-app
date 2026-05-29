@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/constants/app_theme.dart';
 import '../utils/toast_util.dart';
 import '../widgets/app_top_bar.dart';
+import '../widgets/empty_view.dart';
 
 class WelfarePage extends StatefulWidget {
   const WelfarePage({super.key});
@@ -272,7 +273,7 @@ class ContributionRankingPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: _rankingGroups.length,
+      length: _visibleRankingGroups.length,
       child: Scaffold(
         appBar: const AppTopBar(title: '贡献值排行榜'),
         body: SafeArea(
@@ -301,14 +302,15 @@ class ContributionRankingPage extends StatelessWidget {
                     fontWeight: FontWeight.w900,
                   ),
                   tabs: [
-                    for (final group in _rankingGroups) Tab(text: group.label),
+                    for (final group in _visibleRankingGroups)
+                      Tab(text: group.label),
                   ],
                 ),
               ),
               Expanded(
                 child: TabBarView(
                   children: [
-                    for (final group in _rankingGroups)
+                    for (final group in _visibleRankingGroups)
                       _RankingList(ranks: group.ranks),
                   ],
                 ),
@@ -328,6 +330,14 @@ class _RankingList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (ranks.isEmpty) {
+      return const Center(
+        child: EmptyView(
+          title: '暂无排行数据',
+          subtitle: '后端返回真实贡献值排行后会显示在这里',
+        ),
+      );
+    }
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 0, 18, 104),
       children: [
@@ -371,9 +381,8 @@ class _RankItem {
   const _RankItem(
     this.place,
     this.name,
-    this.value, {
-    this.highlighted = false,
-  });
+    this.value,
+  ) : highlighted = false;
 
   final int place;
   final String name;
@@ -381,47 +390,11 @@ class _RankItem {
   final bool highlighted;
 }
 
-const _rankingGroups = [
-  _RankingGroup(
-    label: '每日',
-    ranks: [
-      _RankItem(1, '星河追剧官', 96.5),
-      _RankItem(2, '闪燃用户', 88.0, highlighted: true),
-      _RankItem(3, '短剧收藏家', 76.5),
-      _RankItem(4, '夜猫观影团', 62.0),
-      _RankItem(5, '黄金海岸', 54.5),
-    ],
-  ),
-  _RankingGroup(
-    label: '每月',
-    ranks: [
-      _RankItem(1, '追光会员', 2480.0),
-      _RankItem(2, '闪燃用户', 2216.5, highlighted: true),
-      _RankItem(3, '剧场领航员', 1988.0),
-      _RankItem(4, '都市爽剧控', 1760.5),
-      _RankItem(5, '高能剪辑师', 1512.0),
-    ],
-  ),
-  _RankingGroup(
-    label: '季度',
-    ranks: [
-      _RankItem(1, '黄金海岸', 6980.0),
-      _RankItem(2, '追剧合伙人', 6422.5),
-      _RankItem(3, '闪燃用户', 6158.0, highlighted: true),
-      _RankItem(4, '短剧收藏家', 5804.5),
-      _RankItem(5, '星河追剧官', 5360.0),
-    ],
-  ),
-  _RankingGroup(
-    label: '每年',
-    ranks: [
-      _RankItem(1, '闪燃用户', 28360.0, highlighted: true),
-      _RankItem(2, '剧王守护者', 27120.5),
-      _RankItem(3, '长线会员', 26388.0),
-      _RankItem(4, '星河追剧官', 24950.5),
-      _RankItem(5, '夜猫观影团', 23008.0),
-    ],
-  ),
+const _visibleRankingGroups = [
+  _RankingGroup(label: '每日', ranks: []),
+  _RankingGroup(label: '每月', ranks: []),
+  _RankingGroup(label: '季度', ranks: []),
+  _RankingGroup(label: '每年', ranks: []),
 ];
 
 class _RankTile extends StatelessWidget {

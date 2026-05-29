@@ -1,12 +1,12 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
-import '../api/auth_api.dart';
 import '../core/app_routes.dart';
-import '../core/constants/app_theme.dart';
+import '../core/network/api_exception.dart';
 import '../providers/user_provider.dart';
+import 'forgot_password_page.dart';
+import 'register_page.dart';
 import '../utils/toast_util.dart';
 
 class LoginPage extends StatefulWidget {
@@ -17,85 +17,111 @@ class LoginPage extends StatefulWidget {
 }
 
 class _LoginPageState extends State<LoginPage> {
-  final _accountController = TextEditingController();
-  final _codeController = TextEditingController();
-  Timer? _timer;
-  int _countdown = 0;
-  bool _usePhone = true;
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
   bool _submitting = false;
+  bool _obscurePassword = true;
+  String? _emailErrorText;
+  String? _passwordErrorText;
 
   @override
   void dispose() {
-    _timer?.cancel();
-    _accountController.dispose();
-    _codeController.dispose();
+    _emailController.dispose();
+    _passwordController.dispose();
     super.dispose();
   }
 
-  void _switchMode(bool phone) {
+  String _normalizeEmail(String value) {
+    return value
+        .trim()
+        .toLowerCase()
+        .replaceAll(RegExp(r'[\u200B-\u200D\uFEFF]'), '')
+        .replaceAll(RegExp(r'\s+'), '')
+        .replaceAll('＠', '@')
+        .replaceAll('．', '.')
+        .replaceAll('。', '.')
+        .replaceAll('﹒', '.')
+        .replaceAll('｡', '.');
+  }
+
+  bool _isEmail(String value) {
+    return RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(value);
+  }
+
+  void _syncEmailField(String email) {
+    if (_emailController.text == email) {
+      return;
+    }
+    _emailController.value = TextEditingValue(
+      text: email,
+      selection: TextSelection.collapsed(offset: email.length),
+    );
+  }
+
+  void _clearFieldErrors() {
+    if (_emailErrorText == null && _passwordErrorText == null) {
+      return;
+    }
     setState(() {
-      _usePhone = phone;
-      _accountController.clear();
-      _codeController.clear();
+      _emailErrorText = null;
+      _passwordErrorText = null;
     });
   }
 
-  Future<void> _sendCode() async {
-    final account = _accountController.text.trim();
-    if (account.isEmpty) {
-      ToastUtil.show(_usePhone ? '请输入手机号' : '请输入邮箱地址');
-      return;
-    }
-    if (_usePhone && !RegExp(r'^1\d{10}$').hasMatch(account)) {
-      ToastUtil.show('请输入正确的手机号');
-      return;
-    }
-    if (!_usePhone &&
-        !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(account)) {
-      ToastUtil.show('请输入正确的邮箱地址');
-      return;
-    }
-    if (_usePhone) {
-      await AuthApi.sendSms(mobile: account);
-    } else {
-      ToastUtil.show('邮箱验证码已模拟发送');
-    }
-    _timer?.cancel();
-    setState(() => _countdown = 60);
-    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (_countdown <= 1) {
-        timer.cancel();
-        setState(() => _countdown = 0);
-      } else {
-        setState(() => _countdown--);
-      }
-    });
+  String _passwordMessage(String message) {
+    return '密码错误';
   }
 
   Future<void> _login() async {
-    final account = _accountController.text.trim();
-    final code = _codeController.text.trim();
-    if (account.isEmpty || code.isEmpty) {
-      ToastUtil.show('请输入账号和验证码');
+    final email = _normalizeEmail(_emailController.text);
+    _syncEmailField(email);
+    final password = _passwordController.text;
+    setState(() {
+      _emailErrorText = null;
+      _passwordErrorText = null;
+    });
+    if (email.isEmpty) {
+      setState(() => _emailErrorText = '请输入邮箱地址');
+      return;
+    }
+    if (password.isEmpty) {
+      setState(() => _passwordErrorText = '请输入密码');
+      return;
+    }
+    if (password.length < 6 || password.length > 64) {
+      setState(() => _passwordErrorText = '密码错误');
+      return;
+    }
+    if (!_isEmail(email)) {
+      setState(() => _emailErrorText = '请输入正确的邮箱地址');
       return;
     }
     setState(() => _submitting = true);
     try {
-      if (_usePhone) {
-        await context.read<UserProvider>().loginBySms(
-          mobile: account,
-          code: code,
-        );
-      } else {
-        await context.read<UserProvider>().previewLogin(account: account);
-        ToastUtil.show('登录成功');
-      }
+      await context.read<UserProvider>().loginByEmailPassword(
+        email: email,
+        password: password,
+      );
       if (!mounted) {
         return;
       }
       Navigator.of(
         context,
       ).pushNamedAndRemoveUntil(AppRoutes.home, (route) => false);
+    } on ApiException catch (error) {
+      if (!mounted) {
+        return;
+      }
+      final message = error.message.trim();
+      setState(() {
+        if (message.contains('邮箱')) {
+          _emailErrorText = message;
+        } else if (message.contains('密码') || error.code == 401) {
+          _passwordErrorText = _passwordMessage(message);
+        } else {
+          _passwordErrorText = message.isEmpty ? '登录失败，请重试' : message;
+        }
+      });
     } finally {
       if (mounted) {
         setState(() => _submitting = false);
@@ -104,12 +130,11 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   Future<void> _preview() async {
+    final email = _normalizeEmail(_emailController.text);
     await context.read<UserProvider>().previewLogin(
-      account: _accountController.text.trim().isEmpty
-          ? '138****9527'
-          : _accountController.text.trim(),
+      account: email.isEmpty ? 'admin@flashdrama.com' : email,
     );
-    ToastUtil.show('已进入闪燃体验模式');
+    ToastUtil.show('已进入模拟管理员模式');
     if (!mounted) {
       return;
     }
@@ -120,142 +145,149 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: Container(
-        width: double.infinity,
-        height: double.infinity,
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFF4A0404), Color(0xFF1C0101), Color(0xFF0A0000)],
-          ),
-        ),
-        child: SafeArea(
-          top: false,
-          child: Stack(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: const SystemUiOverlayStyle(
+        statusBarColor: Color(0xFF5A0711),
+        statusBarIconBrightness: Brightness.light,
+        statusBarBrightness: Brightness.dark,
+        systemNavigationBarColor: Color(0xFF3D0610),
+        systemNavigationBarIconBrightness: Brightness.light,
+      ),
+      child: Scaffold(
+        backgroundColor: const Color(0xFF3D0610),
+        body: _AuthScaffold(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const _FilmStrip(top: 28, left: -90, angle: -0.42),
-              const _FilmStrip(bottom: 40, right: -110, angle: -0.42),
-              Center(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(24),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 420),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
+              const _LogoMark(),
+              const SizedBox(height: 18),
+              const Text(
+                'FlashDrama',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 28,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                '短剧热爱者的闪燃入口',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: Color(0xFFFFCFB9),
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 30),
+              _AuthPanel(
+                title: '邮箱登录',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _RedField(
+                      controller: _emailController,
+                      icon: Icons.mail_outline,
+                      label: '邮箱',
+                      hintText: '请输入邮箱地址',
+                      keyboardType: TextInputType.emailAddress,
+                      errorText: _emailErrorText,
+                      onChanged: (_) => _clearFieldErrors(),
+                    ),
+                    const SizedBox(height: 14),
+                    _RedField(
+                      controller: _passwordController,
+                      icon: Icons.lock_outline,
+                      label: '密码',
+                      hintText: '请输入密码',
+                      obscureText: _obscurePassword,
+                      errorText: _passwordErrorText,
+                      onChanged: (_) => _clearFieldErrors(),
+                      suffix: IconButton(
+                        tooltip: _obscurePassword ? '显示密码' : '隐藏密码',
+                        onPressed: () => setState(
+                          () => _obscurePassword = !_obscurePassword,
+                        ),
+                        icon: Icon(
+                          _obscurePassword
+                              ? Icons.visibility_outlined
+                              : Icons.visibility_off_outlined,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 22),
+                    _PrimaryButton(
+                      label: _submitting ? '登录中...' : '登录',
+                      onPressed: _submitting ? null : _login,
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
                       children: [
-                        const _LogoMark(),
-                        const SizedBox(height: 22),
-                        ShaderMask(
-                          shaderCallback: (rect) => const LinearGradient(
-                            colors: [
-                              Colors.white,
-                              AppTheme.brandGold,
-                              Colors.white,
-                            ],
-                          ).createShader(rect),
-                          child: const Text(
-                            'FlashDrama',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 26,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: 1.5,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 28),
-                        _LoginSegment(
-                          usePhone: _usePhone,
-                          onChanged: _switchMode,
-                        ),
-                        const SizedBox(height: 18),
-                        _GoldField(
-                          controller: _accountController,
-                          icon: _usePhone
-                              ? Icons.phone_android
-                              : Icons.mail_outline,
-                          label: _usePhone ? '手机号' : '邮箱',
-                          hintText: _usePhone ? '请输入手机号' : '请输入邮箱地址',
-                          keyboardType: _usePhone
-                              ? TextInputType.phone
-                              : TextInputType.emailAddress,
-                        ),
-                        const SizedBox(height: 14),
-                        _GoldField(
-                          controller: _codeController,
-                          icon: Icons.verified_user_outlined,
-                          label: '验证码',
-                          hintText: '请输入验证码',
-                          keyboardType: TextInputType.number,
-                          suffix: TextButton(
-                            onPressed: _countdown > 0 ? null : _sendCode,
-                            child: Text(
-                              _countdown > 0 ? '${_countdown}s' : '获取验证码',
-                              style: const TextStyle(
-                                color: AppTheme.brandGold,
-                                fontWeight: FontWeight.w800,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 22),
-                        SizedBox(
-                          width: double.infinity,
-                          height: 52,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: const LinearGradient(
-                                colors: [
-                                  AppTheme.brandRed,
-                                  Color(0xFFFF8C00),
-                                  AppTheme.brandGold,
-                                ],
-                              ),
-                              borderRadius: BorderRadius.circular(28),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: AppTheme.brandRed.withValues(
-                                    alpha: 0.34,
-                                  ),
-                                  blurRadius: 22,
-                                  offset: const Offset(0, 10),
-                                ),
-                              ],
-                            ),
-                            child: FilledButton(
-                              style: FilledButton.styleFrom(
-                                backgroundColor: Colors.transparent,
-                                shadowColor: Colors.transparent,
-                              ),
-                              onPressed: _submitting ? null : _login,
-                              child: Text(_submitting ? '登录中...' : '登录'),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
                         TextButton(
-                          onPressed: _preview,
-                          child: const Text(
-                            '本地体验闪燃原型',
-                            style: TextStyle(color: AppTheme.textSecondary),
-                          ),
+                          onPressed: () async {
+                            final registeredEmail = await Navigator.of(
+                              context,
+                            ).push<String>(
+                              MaterialPageRoute(
+                                builder: (_) => const RegisterPage(),
+                              ),
+                            );
+                            if (registeredEmail != null &&
+                                registeredEmail.isNotEmpty) {
+                              _emailController.text = registeredEmail;
+                              _passwordController.clear();
+                            }
+                          },
+                          style: _smallLinkStyle(),
+                          child: const Text('新用户注册'),
                         ),
-                        const SizedBox(height: 18),
-                        const Text(
-                          '登录即代表同意用户服务协议与隐私条款，并开启闪燃会员权益映射服务。',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: AppTheme.textDim,
-                            fontSize: 11,
-                            height: 1.5,
-                          ),
+                        const Spacer(),
+                        TextButton(
+                          onPressed: () async {
+                            final resetEmail = await Navigator.of(
+                              context,
+                            ).push<String>(
+                              MaterialPageRoute(
+                                builder: (_) => ForgotPasswordPage(
+                                  initialEmail: _emailController.text,
+                                ),
+                              ),
+                            );
+                            if (resetEmail != null && resetEmail.isNotEmpty) {
+                              _emailController.text = resetEmail;
+                              _passwordController.clear();
+                              if (mounted) {
+                                ToastUtil.show('密码已重置，请重新登录');
+                              }
+                            }
+                          },
+                          style: _smallLinkStyle(),
+                          child: const Text('忘记密码'),
                         ),
                       ],
                     ),
-                  ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              TextButton(
+                onPressed: _preview,
+                style: TextButton.styleFrom(
+                  foregroundColor: const Color(0xFFF4C36A),
+                  textStyle: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+                child: const Text('模拟管理员登录'),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                '登录即代表同意用户服务协议与隐私条款，并开启闪燃会员权益映射服务。',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: Color(0xFFE6A8A3),
+                  fontSize: 11,
+                  height: 1.5,
                 ),
               ),
             ],
@@ -264,90 +296,115 @@ class _LoginPageState extends State<LoginPage> {
       ),
     );
   }
+
+  ButtonStyle _smallLinkStyle() {
+    return TextButton.styleFrom(
+      foregroundColor: const Color(0xFFF4C36A),
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      minimumSize: const Size(0, 28),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+    );
+  }
 }
 
-class _LoginSegment extends StatelessWidget {
-  const _LoginSegment({required this.usePhone, required this.onChanged});
+class _AuthScaffold extends StatelessWidget {
+  const _AuthScaffold({required this.child});
 
-  final bool usePhone;
-  final ValueChanged<bool> onChanged;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(5),
-      decoration: BoxDecoration(
-        color: const Color(0xFF180303).withValues(alpha: 0.9),
-        border: Border.all(color: AppTheme.border),
-        borderRadius: BorderRadius.circular(26),
+      width: double.infinity,
+      height: double.infinity,
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color(0xFF7C101E),
+            Color(0xFF5A0711),
+            Color(0xFF4A0712),
+            Color(0xFF3D0610),
+          ],
+          stops: [0, 0.36, 0.7, 1],
+        ),
       ),
-      child: Row(
+      child: SafeArea(
+        top: false,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final topInset = MediaQuery.paddingOf(context).top;
+            return Align(
+              alignment: Alignment.topCenter,
+              child: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(24, topInset + 30, 24, 24),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: 420,
+                    minHeight: constraints.maxHeight - topInset - 54,
+                  ),
+                  child: child,
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+class _AuthPanel extends StatelessWidget {
+  const _AuthPanel({required this.title, required this.child});
+
+  final String title;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: const Color(0xFF6A1120).withValues(alpha: 0.92),
+        borderRadius: BorderRadius.circular(8),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF8F1422).withValues(alpha: 0.34),
+            blurRadius: 30,
+            offset: const Offset(0, 16),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _SegmentButton(
-            label: '手机号登录',
-            selected: usePhone,
-            onTap: () => onChanged(true),
+          Text(
+            title,
+            style: const TextStyle(
+              color: Color(0xFFFFE6D1),
+              fontSize: 18,
+              fontWeight: FontWeight.w900,
+            ),
           ),
-          _SegmentButton(
-            label: '邮箱登录',
-            selected: !usePhone,
-            onTap: () => onChanged(false),
-          ),
+          const SizedBox(height: 18),
+          child,
         ],
       ),
     );
   }
 }
 
-class _SegmentButton extends StatelessWidget {
-  const _SegmentButton({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: GestureDetector(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          height: 40,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            gradient: selected
-                ? const LinearGradient(
-                    colors: [Color(0xFFFF9F1C), AppTheme.brandRed],
-                  )
-                : null,
-            borderRadius: BorderRadius.circular(22),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              color: selected ? Colors.white : AppTheme.textSecondary,
-              fontWeight: FontWeight.w800,
-              fontSize: 13,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _GoldField extends StatelessWidget {
-  const _GoldField({
+class _RedField extends StatelessWidget {
+  const _RedField({
     required this.controller,
     required this.icon,
     required this.label,
     required this.hintText,
     this.keyboardType,
+    this.obscureText = false,
+    this.errorText,
+    this.onChanged,
     this.suffix,
   });
 
@@ -356,6 +413,9 @@ class _GoldField extends StatelessWidget {
   final String label;
   final String hintText;
   final TextInputType? keyboardType;
+  final bool obscureText;
+  final String? errorText;
+  final ValueChanged<String>? onChanged;
   final Widget? suffix;
 
   @override
@@ -363,18 +423,102 @@ class _GoldField extends StatelessWidget {
     return TextField(
       controller: controller,
       keyboardType: keyboardType,
-      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+      obscureText: obscureText,
+      onChanged: onChanged,
+      style: const TextStyle(
+        color: Color(0xFFFFF3EA),
+        fontWeight: FontWeight.w800,
+      ),
       decoration: InputDecoration(
         prefixIcon: Icon(icon),
+        prefixIconColor: const Color(0xFFF4C36A),
         labelText: label,
         labelStyle: const TextStyle(
-          color: AppTheme.brandGold,
-          fontWeight: FontWeight.w800,
+          color: Color(0xFFF4C36A),
+          fontWeight: FontWeight.w900,
         ),
         hintText: hintText,
-        suffixIcon: suffix == null
-            ? null
-            : Padding(padding: const EdgeInsets.only(right: 8), child: suffix),
+        hintStyle: const TextStyle(
+          color: Color(0xFFE0A59B),
+          fontWeight: FontWeight.w600,
+        ),
+        suffixIcon: suffix,
+        suffixIconColor: const Color(0xFFF4C36A),
+        errorText: errorText,
+        errorMaxLines: 2,
+        errorStyle: const TextStyle(
+          color: Color(0xFFFFB1B8),
+          fontWeight: FontWeight.w800,
+          fontSize: 12,
+        ),
+        filled: true,
+        fillColor: const Color(0xFF7A1828),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 14,
+        ),
+        border: OutlineInputBorder(
+          borderSide: const BorderSide(color: Color(0xFFB72A39), width: 1.4),
+          borderRadius: BorderRadius.circular(18),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderSide: const BorderSide(color: Color(0xFFB72A39), width: 1.4),
+          borderRadius: BorderRadius.circular(18),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderSide: const BorderSide(color: Color(0xFFF4C36A), width: 1.8),
+          borderRadius: BorderRadius.circular(18),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderSide: const BorderSide(color: Color(0xFFFF5C68), width: 1.8),
+          borderRadius: BorderRadius.circular(18),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderSide: const BorderSide(color: Color(0xFFFF5C68), width: 2),
+          borderRadius: BorderRadius.circular(18),
+        ),
+      ),
+    );
+  }
+}
+
+class _PrimaryButton extends StatelessWidget {
+  const _PrimaryButton({required this.label, required this.onPressed});
+
+  final String label;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 52,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+            colors: [Color(0xFFC92336), Color(0xFFFF4F45), Color(0xFFF4C36A)],
+          ),
+          borderRadius: BorderRadius.circular(22),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFFC92336).withValues(alpha: 0.38),
+              blurRadius: 18,
+              offset: const Offset(0, 10),
+            ),
+          ],
+        ),
+        child: FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: Colors.transparent,
+            shadowColor: Colors.transparent,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(22),
+            ),
+          ),
+          onPressed: onPressed,
+          child: Text(label),
+        ),
       ),
     );
   }
@@ -385,119 +529,25 @@ class _LogoMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 98,
-      height: 98,
-      padding: const EdgeInsets.all(5),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [AppTheme.brandRed, Color(0xFF450505)],
-        ),
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: AppTheme.brandRed.withValues(alpha: 0.4)),
-        boxShadow: [
-          BoxShadow(
-            color: AppTheme.brandRed.withValues(alpha: 0.48),
-            blurRadius: 28,
-          ),
-        ],
-      ),
+    return Center(
       child: Container(
+        width: 92,
+        height: 92,
         decoration: BoxDecoration(
-          color: const Color(0xFF1C0101),
-          borderRadius: BorderRadius.circular(22),
-        ),
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            Container(
-              width: 58,
-              height: 58,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(color: AppTheme.brandGold, width: 3),
-              ),
-            ),
-            Container(
-              width: 46,
-              height: 46,
-              decoration: const BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: LinearGradient(
-                  colors: [AppTheme.brandGold, AppTheme.brandRed],
-                ),
-              ),
-              child: const Icon(
-                Icons.play_arrow_rounded,
-                color: Colors.white,
-                size: 30,
-              ),
-            ),
-            const Positioned(
-              top: 17,
-              child: Icon(
-                Icons.local_fire_department,
-                color: AppTheme.brandGold,
-                size: 22,
-              ),
+          borderRadius: BorderRadius.circular(26),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFFC92336).withValues(alpha: 0.42),
+              blurRadius: 24,
+              offset: const Offset(0, 12),
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _FilmStrip extends StatelessWidget {
-  const _FilmStrip({
-    this.top,
-    this.bottom,
-    this.left,
-    this.right,
-    required this.angle,
-  });
-
-  final double? top;
-  final double? bottom;
-  final double? left;
-  final double? right;
-  final double angle;
-
-  @override
-  Widget build(BuildContext context) {
-    return Positioned(
-      top: top,
-      bottom: bottom,
-      left: left,
-      right: right,
-      child: Transform.rotate(
-        angle: angle,
-        child: Opacity(
-          opacity: 0.16,
-          child: Container(
-            width: MediaQuery.of(context).size.width * 1.5,
-            height: 58,
-            decoration: const BoxDecoration(
-              border: Border.symmetric(
-                horizontal: BorderSide(color: Colors.white, width: 3),
-              ),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: List.generate(
-                10,
-                (_) => Container(
-                  width: 42,
-                  height: 28,
-                  decoration: BoxDecoration(
-                    border: Border.all(color: Colors.white24),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-              ),
-            ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(26),
+          child: Image.asset(
+            'assets/images/brand/login_logo.png',
+            fit: BoxFit.cover,
           ),
         ),
       ),

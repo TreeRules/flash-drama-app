@@ -11,9 +11,16 @@ class ApiPaths {
     return '/api/dramas/$dramaId/episodes/$episodeId/play';
   }
 
+  static const String playbackAds = '/api/playback-ads';
+
   static const String categoryList = '/api/categories';
-  static const String smsSend = '/api/auth/sms/send';
-  static const String smsLogin = '/api/auth/login/sms';
+  static const String emailRegisterCodeSend =
+      '/api/auth/register/email/code/send';
+  static const String emailRegister = '/api/auth/register/email';
+  static const String emailLogin = '/api/auth/login/email';
+  static const String emailPasswordResetCodeSend =
+      '/api/auth/password/email/code/send';
+  static const String emailPasswordReset = '/api/auth/password/email/reset';
   static const String logout = '/api/auth/logout';
   static const String userMe = '/api/user/me';
 

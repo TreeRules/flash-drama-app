@@ -8,7 +8,6 @@ import '../models/drama_model.dart';
 import '../providers/drama_provider.dart';
 import '../utils/toast_util.dart';
 import '../widgets/drama_card.dart';
-import '../widgets/drama_search_bar.dart';
 import '../widgets/empty_view.dart';
 import '../widgets/loading_view.dart';
 
@@ -30,7 +29,6 @@ class _HomePageState extends State<HomePage> {
     (3, '玄幻'),
     (4, '复仇'),
   ];
-
 
   @override
   void initState() {
@@ -83,62 +81,78 @@ class _HomePageState extends State<HomePage> {
               if (provider.loading && dramas.isEmpty) {
                 return const LoadingView(message: '正在读取首页短剧');
               }
-              return SmartRefresher(
-                controller: _refreshController,
-                enablePullUp: provider.hasMore && dramas.isNotEmpty,
-                onRefresh: _refresh,
-                onLoading: _loadMore,
-                child: ListView(
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  padding: const EdgeInsets.fromLTRB(18, 14, 18, 104),
-                  children: [
-                    const _HomeHeader(),
-                    const SizedBox(height: 18),
-                    DramaSearchBar(
-                      hintText: '搜索短剧、演员、剧情',
-                      readOnly: true,
-                      onTap: () => AppRoutes.push(context, AppRoutes.search),
-                      onSubmitted: (keyword) {
-                        context.read<DramaProvider>().refreshList(
-                          categoryId: _selectedCategoryId,
-                          keyword: keyword,
-                        );
-                      },
+              return Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+                    child: Column(
+                      children: [
+                        const _HomeHeader(),
+                        const SizedBox(height: 18),
+                        _CategoryTabs(
+                          selectedCategoryId: _selectedCategoryId,
+                          onSelected: (id, label) {
+                            setState(() => _selectedCategoryId = id);
+                            context.read<DramaProvider>().refreshList(
+                              categoryId: id,
+                              keyword: '',
+                            );
+                          },
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 18),
-                    _CategoryTabs(
-                      selectedCategoryId: _selectedCategoryId,
-                      onSelected: (id, label) {
-                        setState(() => _selectedCategoryId = id);
-                        context.read<DramaProvider>().refreshList(
-                          categoryId: id,
-                          keyword: '',
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 18),
-                    if (dramas.isEmpty)
-                      EmptyView(onRetry: _refresh)
-                    else
-                      GridView.builder(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        itemCount: dramas.length,
-                        gridDelegate:
-                            const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 2,
-                              crossAxisSpacing: 18,
-                              mainAxisSpacing: 12,
-                              mainAxisExtent: 294,
+                  ),
+                  Expanded(
+                    child: SmartRefresher(
+                      controller: _refreshController,
+                      enablePullUp: provider.hasMore && dramas.isNotEmpty,
+                      onRefresh: _refresh,
+                      onLoading: _loadMore,
+                      child: ListView(
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
+                        padding: const EdgeInsets.fromLTRB(16, 18, 16, 104),
+                        children: [
+                          if (dramas.isEmpty)
+                            EmptyView(onRetry: _refresh)
+                          else
+                            LayoutBuilder(
+                              builder: (context, constraints) {
+                                const crossAxisSpacing = 10.0;
+                                const cardPadding = 5.0;
+                                final itemWidth =
+                                    (constraints.maxWidth - crossAxisSpacing) /
+                                    2;
+                                final coverWidth =
+                                    itemWidth - cardPadding * 2;
+                                final coverHeight = coverWidth * 4 / 3;
+                                final cardHeight = coverHeight + 48;
+                                return GridView.builder(
+                                  shrinkWrap: true,
+                                  physics:
+                                      const NeverScrollableScrollPhysics(),
+                                  itemCount: dramas.length,
+                                  gridDelegate:
+                                      SliverGridDelegateWithFixedCrossAxisCount(
+                                        crossAxisCount: 2,
+                                        crossAxisSpacing: crossAxisSpacing,
+                                        mainAxisSpacing: 12,
+                                        mainAxisExtent: cardHeight,
+                                      ),
+                                  itemBuilder: (context, index) => DramaCard(
+                                    drama: dramas[index],
+                                    playOnTap: true,
+                                  ),
+                                );
+                              },
                             ),
-                        itemBuilder: (context, index) =>
-                            DramaCard(drama: dramas[index], playOnTap: true),
+                          const SizedBox(height: 26),
+                          const _RwaBanner(),
+                        ],
                       ),
-                    const SizedBox(height: 26),
-                    const _RwaBanner(),
-                  ],
-                ),
+                    ),
+                  ),
+                ],
               );
             },
           ),
@@ -174,11 +188,23 @@ class _HomeHeader extends StatelessWidget {
         Container(
           width: 36,
           height: 36,
+          padding: const EdgeInsets.all(1),
           decoration: BoxDecoration(
-            gradient: AppTheme.flameGradient,
             borderRadius: BorderRadius.circular(10),
+            boxShadow: [
+              BoxShadow(
+                color: AppTheme.brandRed.withValues(alpha: 0.22),
+                blurRadius: 10,
+              ),
+            ],
           ),
-          child: const Icon(Icons.local_fire_department, color: Colors.white),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(9),
+            child: Image.asset(
+              'assets/images/brand/home_logo.png',
+              fit: BoxFit.cover,
+            ),
+          ),
         ),
         const SizedBox(width: 9),
         const Text(
@@ -189,7 +215,30 @@ class _HomeHeader extends StatelessWidget {
             fontWeight: FontWeight.w900,
           ),
         ),
+        const Spacer(),
+        _SearchButton(onTap: () => AppRoutes.push(context, AppRoutes.search)),
       ],
+    );
+  }
+}
+
+class _SearchButton extends StatelessWidget {
+  const _SearchButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: '搜索',
+      onPressed: onTap,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints.tightFor(width: 38, height: 38),
+      icon: const Icon(
+        Icons.search_rounded,
+        color: Colors.white,
+        size: 25,
+      ),
     );
   }
 }
