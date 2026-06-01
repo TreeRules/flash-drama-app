@@ -14,7 +14,7 @@ class AppConstants {
     if (defined.isNotEmpty) {
       return defined;
     }
-    return 'http://192.168.2.119:9090';
+    return 'http://192.168.2.108:9090';
   }
 
   static String resolveResourceUrl(String url) {
@@ -52,5 +52,5 @@ class AppConstants {
 
   static const Duration connectTimeout = Duration(seconds: 15);
   static const Duration receiveTimeout = Duration(seconds: 20);
-  static const int defaultPageSize = 10;
+  static const int defaultPageSize = 20;
 }

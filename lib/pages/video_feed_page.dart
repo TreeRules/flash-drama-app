@@ -29,9 +29,10 @@ class VideoFeedPage extends StatefulWidget {
 }
 
 class _VideoFeedPageState extends State<VideoFeedPage> {
+  static const Duration _playUrlMaxAge = Duration(minutes: 8);
+
   int _index = 0;
   bool _playing = true;
-  bool _muted = false;
   double _speed = 1;
   int _progress = 45;
   bool _seekDragLocked = false;
@@ -43,6 +44,8 @@ class _VideoFeedPageState extends State<VideoFeedPage> {
   bool _rewardShown = false;
   final Map<int, String> _playUrls = {};
   final Map<int, int> _playEpisodeIds = {};
+  final Map<String, DateTime> _playUrlFetchedAt = {};
+  final Map<String, int> _playUrlRetryCounts = {};
   final Map<int, int> _selectedEpisodeIds = {};
   final Map<int, int> _selectedEpisodeNos = {};
   final Map<int, List<EpisodeModel>> _episodeCache = {};
@@ -101,14 +104,34 @@ class _VideoFeedPageState extends State<VideoFeedPage> {
     return deduped.values.toList();
   }
 
-  void _ensurePlayable(DramaModel drama) {
+  void _ensurePlayable(
+    DramaModel drama, {
+    bool forceRefresh = false,
+    bool recordHistory = true,
+  }) {
     final episodeId = _currentEpisodeId(drama);
     final loadingKey = '${drama.id}:$episodeId';
+    final hasFreshCachedUrl =
+        _playEpisodeIds[drama.id] == episodeId &&
+        _playUrls.containsKey(drama.id) &&
+        !_isPlayUrlStale(loadingKey);
     if (drama.id <= 0 ||
         episodeId <= 0 ||
-        (_playEpisodeIds[drama.id] == episodeId &&
-            _playUrls.containsKey(drama.id)) ||
         _loadingPlayUrls.contains(loadingKey)) {
+      return;
+    }
+    if (!forceRefresh && hasFreshCachedUrl) {
+      if (recordHistory) {
+        _recordHistory(
+          drama,
+          EpisodeModel(
+            id: episodeId,
+            dramaId: drama.id,
+            episodeNo: _currentEpisodeNo(drama),
+            playUrl: _playUrls[drama.id] ?? '',
+          ),
+        );
+      }
       return;
     }
 
@@ -121,9 +144,12 @@ class _VideoFeedPageState extends State<VideoFeedPage> {
           setState(() {
             _playUrls[drama.id] = episode.playableUrl;
             _playEpisodeIds[drama.id] = episodeId;
+            _playUrlFetchedAt[loadingKey] = DateTime.now();
             _loadingPlayUrls.remove(loadingKey);
           });
-          _recordHistory(drama, episode);
+          if (recordHistory) {
+            _recordHistory(drama, episode);
+          }
         })
         .catchError((_) {
           if (!mounted) {
@@ -131,6 +157,31 @@ class _VideoFeedPageState extends State<VideoFeedPage> {
           }
           setState(() => _loadingPlayUrls.remove(loadingKey));
         });
+  }
+
+  bool _isPlayUrlStale(String key) {
+    final fetchedAt = _playUrlFetchedAt[key];
+    return fetchedAt == null ||
+        DateTime.now().difference(fetchedAt) > _playUrlMaxAge;
+  }
+
+  void _refreshPlayableAfterError(DramaModel drama) {
+    final episodeId = _currentEpisodeId(drama);
+    if (drama.id <= 0 || episodeId <= 0) {
+      return;
+    }
+    final key = '${drama.id}:$episodeId';
+    final retryCount = _playUrlRetryCounts[key] ?? 0;
+    if (retryCount >= 2 || _loadingPlayUrls.contains(key)) {
+      return;
+    }
+    _playUrlRetryCounts[key] = retryCount + 1;
+    setState(() {
+      _playUrls.remove(drama.id);
+      _playEpisodeIds.remove(drama.id);
+      _playUrlFetchedAt.remove(key);
+    });
+    _ensurePlayable(drama, forceRefresh: true);
   }
 
   int _currentEpisodeId(DramaModel drama) {
@@ -229,6 +280,13 @@ class _VideoFeedPageState extends State<VideoFeedPage> {
             if (items.isEmpty) {
               return EmptyView(onRetry: () => provider.loadInitial());
             }
+            if (_index >= 0 && _index < items.length) {
+              _ensurePlayable(items[_index]);
+              final nextIndex = _index + 1;
+              if (nextIndex < items.length) {
+                _ensurePlayable(items[nextIndex], recordHistory: false);
+              }
+            }
             return PageView.builder(
               physics: _seekDragLocked
                   ? const NeverScrollableScrollPhysics()
@@ -242,12 +300,10 @@ class _VideoFeedPageState extends State<VideoFeedPage> {
                   _seekDragLocked = false;
                   _playing = true;
                 });
-                _seekProgressNotifier.value =
-                    const PlayerSeekProgress.hidden();
+                _seekProgressNotifier.value = const PlayerSeekProgress.hidden();
               },
               itemBuilder: (context, index) {
                 final drama = items[index];
-                _ensurePlayable(drama);
                 return _buildFeedItem(context, drama, index == _index);
               },
             );
@@ -281,7 +337,7 @@ class _VideoFeedPageState extends State<VideoFeedPage> {
           children: [
             Positioned.fill(
               child: PlayerLayout(
-                playUrl: _playUrls[drama.id] ?? '',
+                playUrl: isCurrent ? _playUrls[drama.id] ?? '' : '',
                 coverUrl: coverUrl,
                 title: drama.displayTitle,
                 aspectRatio: 9 / 16,
@@ -293,6 +349,9 @@ class _VideoFeedPageState extends State<VideoFeedPage> {
                     : null,
                 onEnded: isCurrent
                     ? () => _handleFeedEpisodeEnded(drama)
+                    : null,
+                onError: isCurrent
+                    ? (_) => _refreshPlayableAfterError(drama)
                     : null,
               ),
             ),
@@ -320,12 +379,7 @@ class _VideoFeedPageState extends State<VideoFeedPage> {
                 top: MediaQuery.of(context).padding.top + 12,
                 child: _VideoHeader(
                   speed: _speed,
-                  muted: _muted,
                   onSpeed: (value) => setState(() => _speed = value),
-                  onMuted: () {
-                    setState(() => _muted = !_muted);
-                    ToastUtil.show(_muted ? '静音已取消' : '静音已开启');
-                  },
                 ),
               ),
             if (!_playing && isCurrent && !seeking)
@@ -533,17 +587,10 @@ class _VideoFeedPageState extends State<VideoFeedPage> {
 }
 
 class _VideoHeader extends StatelessWidget {
-  const _VideoHeader({
-    required this.speed,
-    required this.muted,
-    required this.onSpeed,
-    required this.onMuted,
-  });
+  const _VideoHeader({required this.speed, required this.onSpeed});
 
   final double speed;
-  final bool muted;
   final ValueChanged<double> onSpeed;
-  final VoidCallback onMuted;
 
   @override
   Widget build(BuildContext context) {
@@ -585,14 +632,6 @@ class _VideoHeader extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(width: 10),
-        IconButton.filled(
-          style: IconButton.styleFrom(
-            backgroundColor: Colors.white.withValues(alpha: 0.12),
-          ),
-          onPressed: onMuted,
-          icon: Icon(muted ? Icons.volume_off : Icons.volume_up, size: 18),
-        ),
       ],
     );
   }
@@ -623,54 +662,49 @@ class _EpisodeEntrance extends StatelessWidget {
         children: [
           if (!dragging)
             Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.34),
-                    border: Border(
-                      top: BorderSide(
-                        color: Colors.white.withValues(alpha: 0.12),
-                      ),
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.34),
+                border: Border(
+                  top: BorderSide(color: Colors.white.withValues(alpha: 0.12)),
+                ),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x66000000),
+                    blurRadius: 18,
+                    offset: Offset(0, 8),
+                  ),
+                ],
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.playlist_play, color: AppTheme.brandGold),
+                  const SizedBox(width: 8),
+                  const Text(
+                    '全集播放',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w900,
                     ),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: Color(0x66000000),
-                        blurRadius: 18,
-                        offset: Offset(0, 8),
-                      ),
-                    ],
                   ),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.playlist_play,
-                        color: AppTheme.brandGold,
-                      ),
-                      const SizedBox(width: 8),
-                      const Text(
-                        '全集播放',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        '$total集',
-                        style: const TextStyle(
-                          color: AppTheme.textSecondary,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const Spacer(),
-                      const Icon(
-                        Icons.keyboard_arrow_up,
-                        color: Colors.white,
-                        size: 20,
-                      ),
-                    ],
+                  const SizedBox(width: 8),
+                  Text(
+                    '$total集',
+                    style: const TextStyle(
+                      color: AppTheme.textSecondary,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
+                  const Spacer(),
+                  const Icon(
+                    Icons.keyboard_arrow_up,
+                    color: Colors.white,
+                    size: 20,
+                  ),
+                ],
+              ),
             ),
           Positioned.fill(
             child: PlayerSeekBar(

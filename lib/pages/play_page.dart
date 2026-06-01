@@ -13,6 +13,7 @@ import '../providers/favorite_provider.dart';
 import '../providers/history_provider.dart';
 import '../providers/like_provider.dart';
 import '../providers/player_provider.dart';
+import '../providers/user_provider.dart';
 import '../widgets/app_top_bar.dart';
 import '../widgets/empty_view.dart';
 import '../widgets/loading_view.dart';
@@ -38,6 +39,8 @@ class PlayPage extends StatefulWidget {
 }
 
 class _PlayPageState extends State<PlayPage> {
+  static const int _requiredAdSeconds = 30;
+
   bool _playing = true;
   bool _seekDragLocked = false;
   bool _seriesEnded = false;
@@ -53,11 +56,11 @@ class _PlayPageState extends State<PlayPage> {
   int _watchSeconds = 0;
   bool _rewardShown = false;
   String? _loadedAdEpisodeKey;
-  List<PlaybackAdModel> _playbackAds = const [];
-  final Set<int> _shownPlaybackAdKeys = {};
+  final Set<String> _adUnlockedEpisodeKeys = {};
+  final Map<String, int> _playUrlRetryCounts = {};
   PlaybackAdModel? _activeAd;
+  String? _activeAdEpisodeKey;
   int _adRemainingSeconds = 0;
-  bool _wasPlayingBeforeAd = false;
 
   @override
   void dispose() {
@@ -211,9 +214,7 @@ class _PlayPageState extends State<PlayPage> {
     final drama = provider.drama!;
     final bottomInset = MediaQuery.of(context).padding.bottom;
     final selectorBottom = bottomInset + 8;
-    final playUrl = isCurrent
-        ? provider.currentPlayUrl
-        : episode?.playableUrl ?? '';
+    final playUrl = isCurrent ? provider.currentPlayUrl : '';
     final playError = isCurrent ? provider.playError : null;
     final seeking = isCurrent && _seekDragLocked;
     return GestureDetector(
@@ -234,10 +235,11 @@ class _PlayPageState extends State<PlayPage> {
               aspectRatio: 9 / 16,
               playing: isCurrent && _playing,
               seekController: isCurrent ? _seekController : null,
-              onSeekProgressChanged: isCurrent
-                  ? _handleSeekProgress
-                  : null,
+              onSeekProgressChanged: isCurrent ? _handleSeekProgress : null,
               onEnded: isCurrent ? () => _playNextEpisode(provider) : null,
+              onError: isCurrent
+                  ? (_) => _refreshCurrentPlayUrlAfterError(provider)
+                  : null,
             ),
           ),
           Positioned.fill(
@@ -324,7 +326,7 @@ class _PlayPageState extends State<PlayPage> {
                 ad: _activeAd!,
                 remainingSeconds: _adRemainingSeconds,
                 onTap: () => _openActiveAd(_activeAd!),
-                onClose: _dismissPlaybackAd,
+                onSubscribe: _openMemberCenterForAd,
               ),
             ),
           if (!seeking)
@@ -426,6 +428,21 @@ class _PlayPageState extends State<PlayPage> {
     unawaited(_loadPlaybackAds(provider));
   }
 
+  Future<void> _refreshCurrentPlayUrlAfterError(PlayerProvider provider) async {
+    final dramaId = provider.drama?.id ?? 0;
+    final episodeId = provider.currentEpisode?.id ?? 0;
+    if (dramaId <= 0 || episodeId <= 0) {
+      return;
+    }
+    final key = '$dramaId:$episodeId';
+    final retryCount = _playUrlRetryCounts[key] ?? 0;
+    if (retryCount >= 2) {
+      return;
+    }
+    _playUrlRetryCounts[key] = retryCount + 1;
+    await provider.refreshCurrentPlayUrl();
+  }
+
   void _setSeekDragLocked(bool locked) {
     if (!mounted || _seekDragLocked == locked) {
       return;
@@ -447,9 +464,8 @@ class _PlayPageState extends State<PlayPage> {
     if (mounted) {
       setState(() {
         _loadedAdEpisodeKey = key;
-        _playbackAds = const [];
-        _shownPlaybackAdKeys.clear();
         _activeAd = null;
+        _activeAdEpisodeKey = null;
         _adRemainingSeconds = 0;
       });
     } else {
@@ -470,7 +486,11 @@ class _PlayPageState extends State<PlayPage> {
       if (!mounted || _loadedAdEpisodeKey != key) {
         return;
       }
-      setState(() => _playbackAds = ads);
+      if (ads.isNotEmpty &&
+          !_isMemberAdFree() &&
+          !_adUnlockedEpisodeKeys.contains(key)) {
+        _showPlaybackAd(ads.first, episodeKey: key);
+      }
     } catch (_) {
       // 广告接口失败不影响正片播放。
     }
@@ -478,41 +498,19 @@ class _PlayPageState extends State<PlayPage> {
 
   void _handleSeekProgress(PlayerSeekProgress progress) {
     _seekProgressNotifier.value = progress;
-    if (progress.dragging ||
-        _activeAd != null ||
-        !_playing ||
-        _playbackAds.isEmpty) {
-      return;
-    }
-    final positionSecond = progress.position.inSeconds;
-    for (var i = 0; i < _playbackAds.length; i++) {
-      final ad = _playbackAds[i];
-      final key = _adKey(ad, i);
-      if (_shownPlaybackAdKeys.contains(key)) {
-        continue;
-      }
-      if (positionSecond >= ad.triggerSecond) {
-        _showPlaybackAd(ad, key);
-        return;
-      }
-    }
   }
 
-  int _adKey(PlaybackAdModel ad, int index) {
-    if (ad.id != 0) {
-      return ad.id;
-    }
-    return Object.hash(ad.mediaUrl, ad.triggerSecond, index);
+  bool _isMemberAdFree() {
+    return context.read<UserProvider>().user?.memberActive == true;
   }
 
-  void _showPlaybackAd(PlaybackAdModel ad, int key) {
+  void _showPlaybackAd(PlaybackAdModel ad, {required String episodeKey}) {
     _adTimer?.cancel();
     setState(() {
-      _shownPlaybackAdKeys.add(key);
-      _wasPlayingBeforeAd = _playing;
+      _activeAdEpisodeKey = episodeKey;
       _playing = false;
       _activeAd = ad;
-      _adRemainingSeconds = ad.safeDisplaySeconds;
+      _adRemainingSeconds = _requiredAdSeconds;
     });
     _adTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) {
@@ -520,24 +518,37 @@ class _PlayPageState extends State<PlayPage> {
         return;
       }
       if (_adRemainingSeconds <= 1) {
-        _dismissPlaybackAd();
+        _completePlaybackAd();
         return;
       }
       setState(() => _adRemainingSeconds--);
     });
   }
 
-  void _dismissPlaybackAd() {
+  void _completePlaybackAd() {
     _adTimer?.cancel();
     _adTimer = null;
     if (!mounted) {
       return;
     }
     setState(() {
+      final episodeKey = _activeAdEpisodeKey;
+      if (episodeKey != null) {
+        _adUnlockedEpisodeKeys.add(episodeKey);
+      }
       _activeAd = null;
+      _activeAdEpisodeKey = null;
       _adRemainingSeconds = 0;
-      _playing = _wasPlayingBeforeAd;
+      _playing = true;
     });
+  }
+
+  Future<void> _openMemberCenterForAd() async {
+    await AppRoutes.push(context, AppRoutes.memberCenter);
+    if (!mounted || !_isMemberAdFree()) {
+      return;
+    }
+    _completePlaybackAd();
   }
 
   Future<void> _openActiveAd(PlaybackAdModel ad) async {
@@ -571,10 +582,7 @@ class _PlayPageState extends State<PlayPage> {
     await _selectEpisodeByIndex(provider, nextIndex);
   }
 
-  int _currentEpisodeIndex(
-    List<EpisodeModel> episodes,
-    EpisodeModel? current,
-  ) {
+  int _currentEpisodeIndex(List<EpisodeModel> episodes, EpisodeModel? current) {
     if (current == null || episodes.isEmpty) {
       return -1;
     }
@@ -804,133 +812,165 @@ class _PlaybackAdOverlay extends StatelessWidget {
     required this.ad,
     required this.remainingSeconds,
     required this.onTap,
-    required this.onClose,
+    required this.onSubscribe,
   });
 
   final PlaybackAdModel ad;
   final int remainingSeconds;
   final VoidCallback onTap;
-  final VoidCallback onClose;
+  final VoidCallback onSubscribe;
 
   @override
   Widget build(BuildContext context) {
+    final hasJump = ad.jumpUrl.trim().isNotEmpty;
     return Material(
-      color: Colors.black.withValues(alpha: 0.78),
+      color: Colors.black,
       child: SafeArea(
-        child: Stack(
-          children: [
-            Center(
-              child: GestureDetector(
-                onTap: onTap,
-                child: Container(
-                  width: MediaQuery.of(context).size.width * 0.84,
-                  constraints: const BoxConstraints(maxWidth: 360),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF180306),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: AppTheme.brandGold.withValues(alpha: 0.42),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
                     ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.38),
-                        blurRadius: 26,
-                        offset: const Offset(0, 12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF2A1010),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: AppTheme.brandGold.withValues(alpha: 0.42),
                       ),
-                    ],
+                    ),
+                    child: const Text(
+                      '广告解锁',
+                      style: TextStyle(
+                        color: AppTheme.brandGold,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
                   ),
-                  clipBehavior: Clip.antiAlias,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      AspectRatio(
-                        aspectRatio: ad.isVideo ? 16 / 9 : 4 / 3,
-                        child: ad.isVideo
-                            ? PlayerLayout(
-                                playUrl: ad.mediaUrl,
-                                title: ad.displayTitle,
-                                aspectRatio: 16 / 9,
-                                playing: true,
-                              )
-                            : NetworkImageView(
-                                url: ad.mediaUrl,
-                                borderRadius: 0,
-                                fit: BoxFit.cover,
-                              ),
+                  const Spacer(),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.10),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: Colors.white24),
+                    ),
+                    child: Text(
+                      '${remainingSeconds.clamp(0, 999)} 秒后解锁',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w900,
                       ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                ad.displayTitle,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w900,
-                                ),
-                              ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Expanded(
+                child: GestureDetector(
+                  onTap: hasJump ? onTap : null,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: DecoratedBox(
+                      decoration: const BoxDecoration(color: Color(0xFF12090A)),
+                      child: ad.isVideo
+                          ? PlayerLayout(
+                              playUrl: ad.mediaUrl,
+                              title: ad.displayTitle,
+                              aspectRatio: 9 / 16,
+                              playing: true,
+                            )
+                          : NetworkImageView(
+                              url: ad.mediaUrl,
+                              borderRadius: 0,
+                              fit: BoxFit.contain,
                             ),
-                            if (ad.jumpUrl.trim().isNotEmpty) ...[
-                              const SizedBox(width: 8),
-                              const Text(
-                                '点击查看',
-                                style: TextStyle(
-                                  color: AppTheme.brandGold,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w900,
-                                ),
-                              ),
-                            ],
-                          ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                ad.displayTitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                '看完广告后自动解锁本集',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: AppTheme.textSecondary,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  if (hasJump) ...[
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: onTap,
+                        icon: const Icon(Icons.open_in_new, size: 18),
+                        label: const Text('查看广告'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          side: const BorderSide(color: Colors.white30),
+                          minimumSize: const Size(0, 44),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
                         ),
                       ),
-                    ],
+                    ),
+                    const SizedBox(width: 10),
+                  ],
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: onSubscribe,
+                      icon: const Icon(Icons.workspace_premium, size: 18),
+                      label: const Text('开通会员免广告'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppTheme.brandGold,
+                        foregroundColor: AppTheme.darkBg,
+                        minimumSize: const Size(0, 44),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ),
-            ),
-            Positioned(
-              right: 16,
-              top: 12,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.56),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: Colors.white24),
-                ),
-                child: Text(
-                  '广告 ${remainingSeconds.clamp(0, 999)}s',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ),
-            ),
-            Positioned(
-              right: 16,
-              top: 54,
-              child: IconButton(
-                onPressed: onClose,
-                icon: const Icon(Icons.close, color: Colors.white),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 }
+
+
 
 class _SeriesEndedOverlay extends StatelessWidget {
   const _SeriesEndedOverlay();
@@ -957,11 +997,7 @@ class _SeriesEndedOverlay extends StatelessWidget {
               ),
             ],
           ),
-          child: const Icon(
-            Icons.pause_rounded,
-            color: Colors.white,
-            size: 42,
-          ),
+          child: const Icon(Icons.pause_rounded, color: Colors.white, size: 42),
         ),
         const SizedBox(height: 12),
         Container(
@@ -1154,9 +1190,9 @@ class _EpisodeSelectorBar extends StatelessWidget {
       height: dragging ? 36 : 40,
       child: Stack(
         fit: StackFit.expand,
-      children: [
-        if (!dragging)
-          Container(
+        children: [
+          if (!dragging)
+            Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
                 color: Colors.black.withValues(alpha: 0.78),
@@ -1184,16 +1220,16 @@ class _EpisodeSelectorBar extends StatelessWidget {
                 ],
               ),
             ),
-        Positioned.fill(
-          child: PlayerSeekBar(
-            progress: seekProgress,
-            seekController: seekController,
-            onTap: onTap,
-            onDragStateChanged: onDragStateChanged,
-            height: 4,
+          Positioned.fill(
+            child: PlayerSeekBar(
+              progress: seekProgress,
+              seekController: seekController,
+              onTap: onTap,
+              onDragStateChanged: onDragStateChanged,
+              height: 4,
+            ),
           ),
-        ),
-      ],
+        ],
       ),
     );
   }

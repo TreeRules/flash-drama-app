@@ -89,7 +89,33 @@ class DioClient {
         path,
         data: data,
         queryParameters: queryParameters,
-        options: Options(extra: {'showLoading': showLoading}),
+        options: Options(
+          contentType: data is FormData ? 'multipart/form-data' : null,
+          extra: {'showLoading': showLoading},
+        ),
+      ),
+      decoder: decoder,
+      showError: showError,
+    );
+  }
+
+  Future<T> put<T>(
+    String path, {
+    dynamic data,
+    Map<String, dynamic>? queryParameters,
+    T Function(dynamic data)? decoder,
+    bool showLoading = false,
+    bool showError = true,
+  }) {
+    return _request<T>(
+      () => _dio.put<dynamic>(
+        path,
+        data: data,
+        queryParameters: queryParameters,
+        options: Options(
+          contentType: data is FormData ? 'multipart/form-data' : null,
+          extra: {'showLoading': showLoading},
+        ),
       ),
       decoder: decoder,
       showError: showError,
@@ -135,10 +161,11 @@ class DioClient {
           raw: responseData,
         );
       }
+      final decodedData = apiResponse.data ?? responseData;
       if (decoder != null) {
-        return decoder(apiResponse.data);
+        return decoder(decodedData);
       }
-      return apiResponse.data as T;
+      return decodedData as T;
     } on DioException catch (error) {
       final exception = _mapDioException(error);
       if (showError) {

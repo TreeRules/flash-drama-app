@@ -10,6 +10,7 @@ class DramaModel {
     this.subtitle = '',
     this.summary = '',
     this.categoryId = 0,
+    this.categoryName = '',
     this.coverUrl = '',
     this.horizontalCoverUrl = '',
     this.actorNames = '',
@@ -39,6 +40,7 @@ class DramaModel {
   final String subtitle;
   final String summary;
   final int categoryId;
+  final String categoryName;
   final String coverUrl;
   final String horizontalCoverUrl;
   final String actorNames;
@@ -67,8 +69,11 @@ class DramaModel {
 
   factory DramaModel.fromJson(dynamic value) {
     final json = JsonReader.mapOf(value);
+    final categoryJson = JsonReader.mapOf(
+      JsonReader.pick(json, const ['category', 'categoryInfo']),
+    );
     return DramaModel(
-      id: JsonReader.intValue(json, const ['id', 'dramaId', 'shortDramaId']),
+      id: JsonReader.intValue(json, const ['dramaId', 'id', 'shortDramaId']),
       firstEpisodeId: JsonReader.intValue(json, const [
         'firstEpisodeId',
         'first_episode_id',
@@ -92,11 +97,8 @@ class DramaModel {
         'description',
         '简介',
       ]),
-      categoryId: JsonReader.intValue(json, const [
-        'categoryId',
-        'category_id',
-        '分类id',
-      ]),
+      categoryId: _categoryId(json, categoryJson),
+      categoryName: _categoryName(json, categoryJson),
       coverUrl: JsonReader.string(json, const [
         'coverUrl',
         'cover',
@@ -196,6 +198,7 @@ class DramaModel {
       'subtitle': subtitle,
       'summary': summary,
       'categoryId': categoryId,
+      'categoryName': categoryName,
       'coverUrl': coverUrl,
       'horizontalCoverUrl': horizontalCoverUrl,
       'actorNames': actorNames,
@@ -228,6 +231,7 @@ class DramaModel {
       subtitle: subtitle,
       summary: summary,
       categoryId: categoryId,
+      categoryName: categoryName,
       coverUrl: coverUrl,
       horizontalCoverUrl: horizontalCoverUrl,
       actorNames: actorNames,
@@ -250,4 +254,35 @@ class DramaModel {
       episodes: episodes ?? this.episodes,
     );
   }
+}
+
+int _categoryId(
+  Map<String, dynamic> json,
+  Map<String, dynamic> categoryJson,
+) {
+  final directId = JsonReader.intValue(json, const [
+    'categoryId',
+    'category_id',
+    '分类id',
+  ]);
+  if (directId > 0) {
+    return directId;
+  }
+  return JsonReader.intValue(categoryJson, const ['id', 'categoryId']);
+}
+
+String _categoryName(
+  Map<String, dynamic> json,
+  Map<String, dynamic> categoryJson,
+) {
+  final directName = JsonReader.string(json, const [
+    'categoryName',
+    'category_name',
+    '分类',
+    '分类名',
+  ]);
+  if (directName.isNotEmpty) {
+    return directName;
+  }
+  return JsonReader.string(categoryJson, const ['name', 'categoryName', '分类名']);
 }

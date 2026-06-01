@@ -4,15 +4,49 @@ import '../api/category_api.dart';
 import '../models/category_model.dart';
 
 class CategoryProvider extends ChangeNotifier {
+  static const List<String> visibleCategoryNames = [
+    '爱情',
+    '复仇',
+    '豪门',
+    '逆袭',
+    '家庭',
+    '奇幻',
+  ];
+
+  static const List<CategoryModel> _fallbackVisibleCategories = [
+    CategoryModel(id: 1, name: '爱情'),
+    CategoryModel(id: 2, name: '复仇'),
+    CategoryModel(id: 3, name: '豪门'),
+    CategoryModel(id: 4, name: '逆袭'),
+    CategoryModel(id: 5, name: '家庭'),
+    CategoryModel(id: 6, name: '奇幻'),
+  ];
+
   final List<CategoryModel> _categories = [];
   int? _selectedCategoryId;
   bool _loading = false;
+  bool _loaded = false;
 
   List<CategoryModel> get categories => List.unmodifiable(_categories);
+  List<CategoryModel> get visibleCategories {
+    if (_categories.isEmpty) {
+      return _fallbackVisibleCategories;
+    }
+
+    return [
+      for (var i = 0; i < visibleCategoryNames.length; i++)
+        _categoryByName(visibleCategoryNames[i]) ??
+            _fallbackVisibleCategories[i],
+    ];
+  }
+
   int? get selectedCategoryId => _selectedCategoryId;
   bool get loading => _loading;
 
-  Future<void> loadCategories() async {
+  Future<void> loadCategories({bool force = false}) async {
+    if (_loaded && !force) {
+      return;
+    }
     _loading = true;
     notifyListeners();
     try {
@@ -20,6 +54,7 @@ class CategoryProvider extends ChangeNotifier {
       _categories
         ..clear()
         ..addAll(list);
+      _loaded = true;
     } finally {
       _loading = false;
       notifyListeners();
@@ -29,5 +64,39 @@ class CategoryProvider extends ChangeNotifier {
   void selectCategory(int? categoryId) {
     _selectedCategoryId = categoryId;
     notifyListeners();
+  }
+
+  String categoryNameOf(int categoryId) {
+    final backendCategory = _categoryById(categoryId);
+    if (backendCategory != null && backendCategory.name.isNotEmpty) {
+      return backendCategory.name;
+    }
+
+    final fallbackCategory = _categoryById(
+      categoryId,
+      categories: _fallbackVisibleCategories,
+    );
+    return fallbackCategory?.name ?? '';
+  }
+
+  CategoryModel? _categoryById(
+    int categoryId, {
+    List<CategoryModel>? categories,
+  }) {
+    for (final category in categories ?? _categories) {
+      if (category.id == categoryId) {
+        return category;
+      }
+    }
+    return null;
+  }
+
+  CategoryModel? _categoryByName(String name) {
+    for (final category in _categories) {
+      if (category.name.trim() == name) {
+        return category;
+      }
+    }
+    return null;
   }
 }

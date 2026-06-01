@@ -2,8 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 
 import '../api/auth_api.dart';
+import '../core/app_routes.dart';
+import '../providers/user_provider.dart';
 import '../utils/toast_util.dart';
 
 class RegisterPage extends StatefulWidget {
@@ -18,8 +21,6 @@ class _RegisterPageState extends State<RegisterPage> {
   final _codeController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
-  final _passwordFocusNode = FocusNode();
-  final _confirmPasswordFocusNode = FocusNode();
 
   Timer? _timer;
   int _countdown = 0;
@@ -29,25 +30,14 @@ class _RegisterPageState extends State<RegisterPage> {
   String? _codeErrorText;
 
   @override
-  void initState() {
-    super.initState();
-    _passwordFocusNode.addListener(_showCodeRequiredIfNeeded);
-    _confirmPasswordFocusNode.addListener(_showCodeRequiredIfNeeded);
-  }
-
-  @override
   void dispose() {
     _timer?.cancel();
     _emailController.dispose();
     _codeController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
-    _passwordFocusNode.dispose();
-    _confirmPasswordFocusNode.dispose();
     super.dispose();
   }
-
-  bool get _hasCode => _codeController.text.trim().isNotEmpty;
 
   String _normalizeEmail(String value) {
     return value
@@ -76,13 +66,6 @@ class _RegisterPageState extends State<RegisterPage> {
     );
   }
 
-  void _showCodeRequiredIfNeeded() {
-    if ((_passwordFocusNode.hasFocus || _confirmPasswordFocusNode.hasFocus) &&
-        !_hasCode) {
-      setState(() => _codeErrorText = '请先输入验证码');
-    }
-  }
-
   Future<void> _sendCode() async {
     final email = _normalizeEmail(_emailController.text);
     _syncEmailField(email);
@@ -102,9 +85,9 @@ class _RegisterPageState extends State<RegisterPage> {
       if (_countdown <= 1) {
         timer.cancel();
         setState(() => _countdown = 0);
-      } else {
-        setState(() => _countdown--);
+        return;
       }
+      setState(() => _countdown--);
     });
   }
 
@@ -131,8 +114,8 @@ class _RegisterPageState extends State<RegisterPage> {
       ToastUtil.show('请输入密码并二次确认');
       return;
     }
-    if (password.length < 8) {
-      ToastUtil.show('密码至少需要 8 位');
+    if (password.length < 6) {
+      ToastUtil.show('密码至少需要 6 位');
       return;
     }
     if (password != confirmPassword) {
@@ -142,17 +125,18 @@ class _RegisterPageState extends State<RegisterPage> {
 
     setState(() => _saving = true);
     try {
-      await AuthApi.registerByEmail(
+      await context.read<UserProvider>().register(
         email: email,
         code: code,
         password: password,
         confirmPassword: confirmPassword,
       );
-      ToastUtil.show('注册成功，请登录');
       if (!mounted) {
         return;
       }
-      Navigator.of(context).pop(email);
+      Navigator.of(
+        context,
+      ).pushNamedAndRemoveUntil(AppRoutes.home, (route) => false);
     } finally {
       if (mounted) {
         setState(() => _saving = false);
@@ -246,7 +230,8 @@ class _RegisterPageState extends State<RegisterPage> {
                             keyboardType: TextInputType.number,
                             errorText: _codeErrorText,
                             onChanged: (_) {
-                              if (_codeErrorText != null && _hasCode) {
+                              if (_codeErrorText != null &&
+                                  _codeController.text.trim().isNotEmpty) {
                                 setState(() => _codeErrorText = null);
                               }
                             },
@@ -271,11 +256,9 @@ class _RegisterPageState extends State<RegisterPage> {
                           const SizedBox(height: 20),
                           _RegisterField(
                             controller: _passwordController,
-                            focusNode: _passwordFocusNode,
                             icon: Icons.lock_outline,
-                            hintText: '请输入密码（至少 8 位）',
+                            hintText: '请输入密码（至少 6 位）',
                             obscureText: _obscurePassword,
-                            onChanged: (_) => _showCodeRequiredIfNeeded(),
                             suffix: IconButton(
                               tooltip: _obscurePassword ? '显示密码' : '隐藏密码',
                               onPressed: () => setState(
@@ -291,11 +274,9 @@ class _RegisterPageState extends State<RegisterPage> {
                           const SizedBox(height: 20),
                           _RegisterField(
                             controller: _confirmPasswordController,
-                            focusNode: _confirmPasswordFocusNode,
                             icon: Icons.lock_reset_outlined,
                             hintText: '请再次输入密码',
                             obscureText: _obscureConfirmPassword,
-                            onChanged: (_) => _showCodeRequiredIfNeeded(),
                             suffix: IconButton(
                               tooltip: _obscureConfirmPassword
                                   ? '显示密码'
@@ -347,7 +328,7 @@ class _RegisterPageState extends State<RegisterPage> {
                                     ),
                                   ),
                                   onPressed: _saving ? null : _save,
-                                  child: Text(_saving ? '保存中...' : '保存'),
+                                  child: Text(_saving ? '注册中...' : '注册'),
                                 ),
                               ),
                             ),
@@ -393,7 +374,6 @@ class _RegisterField extends StatelessWidget {
     required this.controller,
     required this.icon,
     required this.hintText,
-    this.focusNode,
     this.keyboardType,
     this.obscureText = false,
     this.errorText,
@@ -404,7 +384,6 @@ class _RegisterField extends StatelessWidget {
   final TextEditingController controller;
   final IconData icon;
   final String hintText;
-  final FocusNode? focusNode;
   final TextInputType? keyboardType;
   final bool obscureText;
   final String? errorText;
@@ -431,7 +410,6 @@ class _RegisterField extends StatelessWidget {
       ),
       child: TextField(
         controller: controller,
-        focusNode: focusNode,
         keyboardType: keyboardType,
         obscureText: obscureText,
         onChanged: onChanged,

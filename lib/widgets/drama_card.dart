@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../core/app_routes.dart';
 import '../core/constants/app_theme.dart';
 import '../models/drama_model.dart';
+import '../providers/category_provider.dart';
 import '../utils/data_converter.dart';
 import '../utils/toast_util.dart';
 import 'network_image_view.dart';
@@ -21,6 +23,8 @@ class DramaCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final categoryText = _categoryText(context, drama.categoryId);
+
     return InkWell(
       borderRadius: BorderRadius.circular(16),
       onLongPress: () => _showActionMenu(context),
@@ -74,7 +78,8 @@ class DramaCard extends StatelessWidget {
                       top: 8,
                       child: Row(
                         children: [
-                          _CornerLabel(text: _categoryText(drama.categoryId)),
+                          if (categoryText.isNotEmpty)
+                            _CornerLabel(text: categoryText),
                           const Spacer(),
                           _RatingLabel(score: drama.score),
                         ],
@@ -186,9 +191,11 @@ class DramaCard extends StatelessWidget {
     );
   }
 
-  String _categoryText(int categoryId) {
-    const names = ['全部', '爱情', '修仙', '玄幻', '复仇', '都市'];
-    return names[categoryId.abs() % names.length];
+  String _categoryText(BuildContext context, int categoryId) {
+    if (drama.categoryName.isNotEmpty) {
+      return drama.categoryName;
+    }
+    return context.watch<CategoryProvider>().categoryNameOf(categoryId);
   }
 
   String _accessText(DramaModel drama) {

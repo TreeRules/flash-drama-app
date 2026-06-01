@@ -20,6 +20,7 @@ class PlayerLayout extends StatefulWidget {
     this.seekController,
     this.onSeekProgressChanged,
     this.onEnded,
+    this.onError,
   });
 
   final String playUrl;
@@ -31,6 +32,7 @@ class PlayerLayout extends StatefulWidget {
   final PlayerSeekController? seekController;
   final ValueChanged<PlayerSeekProgress>? onSeekProgressChanged;
   final VoidCallback? onEnded;
+  final ValueChanged<String>? onError;
 
   @override
   State<PlayerLayout> createState() => _PlayerLayoutState();
@@ -295,7 +297,8 @@ class _PlayerSeekBarBodyState extends State<_PlayerSeekBarBody> {
         onPointerUp: (event) {
           final downPosition = _downPosition;
           final didDrag = _dragMoved;
-          final isTap = downPosition != null &&
+          final isTap =
+              downPosition != null &&
               !didDrag &&
               (event.position - downPosition).distance <= _tapSlop;
           _downPosition = null;
@@ -457,6 +460,7 @@ class _PlayerLayoutState extends State<PlayerLayout> {
     } catch (_) {
       if (mounted) {
         setState(() => _initializing = false);
+        widget.onError?.call(_activeUrl);
       }
     }
   }

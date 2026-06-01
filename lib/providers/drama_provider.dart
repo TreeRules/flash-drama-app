@@ -5,6 +5,8 @@ import '../core/constants/app_constants.dart';
 import '../models/drama_model.dart';
 import '../models/home_data.dart';
 
+const Object _categoryUnset = Object();
+
 class DramaProvider extends ChangeNotifier {
   HomeData _homeData = const HomeData();
   final List<DramaModel> _dramas = [];
@@ -40,12 +42,14 @@ class DramaProvider extends ChangeNotifier {
   }
 
   Future<void> refreshList({
-    int? categoryId,
+    Object? categoryId = _categoryUnset,
     String? keyword,
     Map<String, dynamic>? filters,
     bool silent = false,
   }) async {
-    _categoryId = categoryId ?? _categoryId;
+    if (categoryId != _categoryUnset) {
+      _categoryId = categoryId as int?;
+    }
     if (keyword != null) {
       _keyword = keyword;
     }

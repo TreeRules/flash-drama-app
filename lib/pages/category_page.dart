@@ -134,7 +134,7 @@ class _CategoryPageState extends State<CategoryPage> {
                   );
                 }
                 return CategoryTags(
-                  categories: provider.categories,
+                  categories: provider.visibleCategories,
                   selectedCategoryId: provider.selectedCategoryId,
                   onSelected: (categoryId) {
                     provider.selectCategory(categoryId);

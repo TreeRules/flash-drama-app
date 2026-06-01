@@ -5,6 +5,8 @@ import 'package:pull_to_refresh/pull_to_refresh.dart';
 import '../core/app_routes.dart';
 import '../core/constants/app_theme.dart';
 import '../models/drama_model.dart';
+import '../models/category_model.dart';
+import '../providers/category_provider.dart';
 import '../providers/drama_provider.dart';
 import '../utils/toast_util.dart';
 import '../widgets/drama_card.dart';
@@ -22,18 +24,11 @@ class _HomePageState extends State<HomePage> {
   final _refreshController = RefreshController();
   int? _selectedCategoryId;
 
-  static const _categories = [
-    (null, '全部'),
-    (1, '爱情'),
-    (2, '修仙'),
-    (3, '玄幻'),
-    (4, '复仇'),
-  ];
-
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<CategoryProvider>().loadCategories().catchError((_) {});
       context.read<DramaProvider>().loadInitial();
     });
   }
@@ -77,6 +72,7 @@ class _HomePageState extends State<HomePage> {
         child: SafeArea(
           child: Consumer<DramaProvider>(
             builder: (context, provider, _) {
+              final categoryProvider = context.watch<CategoryProvider>();
               final dramas = _homeDramas(provider);
               if (provider.loading && dramas.isEmpty) {
                 return const LoadingView(message: '正在读取首页短剧');
@@ -90,6 +86,7 @@ class _HomePageState extends State<HomePage> {
                         const _HomeHeader(),
                         const SizedBox(height: 18),
                         _CategoryTabs(
+                          categories: categoryProvider.visibleCategories,
                           selectedCategoryId: _selectedCategoryId,
                           onSelected: (id, label) {
                             setState(() => _selectedCategoryId = id);
@@ -245,14 +242,14 @@ class _SearchButton extends StatelessWidget {
 
 class _CategoryTabs extends StatelessWidget {
   const _CategoryTabs({
+    required this.categories,
     required this.selectedCategoryId,
     required this.onSelected,
   });
 
+  final List<CategoryModel> categories;
   final int? selectedCategoryId;
   final void Function(int? id, String label) onSelected;
-
-  static const _items = _HomePageState._categories;
 
   @override
   Widget build(BuildContext context) {
@@ -260,19 +257,29 @@ class _CategoryTabs extends StatelessWidget {
       decoration: const BoxDecoration(
         border: Border(bottom: BorderSide(color: AppTheme.border)),
       ),
-      child: Row(
-        children: _items.map((item) {
-          final selected = selectedCategoryId == item.$1;
-          return Expanded(
-            child: GestureDetector(
-              onTap: () => onSelected(item.$1, item.$2),
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 10),
+      child: SizedBox(
+        height: 54,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          itemCount: categories.length + 1,
+          separatorBuilder: (_, _) => const SizedBox(width: 18),
+          itemBuilder: (context, index) {
+            final isAll = index == 0;
+            final id = isAll ? null : categories[index - 1].id;
+            final label = isAll ? '全部' : categories[index - 1].name;
+            final selected = selectedCategoryId == id;
+            return GestureDetector(
+              onTap: () => onSelected(id, label),
+              child: SizedBox(
+                width: isAll ? 42 : 48,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.end,
                   children: [
                     Text(
-                      item.$2,
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: selected
                             ? AppTheme.brandGold
@@ -304,9 +311,9 @@ class _CategoryTabs extends StatelessWidget {
                   ],
                 ),
               ),
-            ),
-          );
-        }).toList(),
+            );
+          },
+        ),
       ),
     );
   }

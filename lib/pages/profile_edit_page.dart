@@ -1,11 +1,16 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 
 import '../core/app_routes.dart';
 import '../core/constants/app_theme.dart';
 import '../models/user_model.dart';
 import '../providers/user_provider.dart';
+import '../utils/avatar_image_provider.dart';
 import '../utils/toast_util.dart';
 
 class ProfileEditPage extends StatefulWidget {
@@ -18,6 +23,8 @@ class ProfileEditPage extends StatefulWidget {
 class _ProfileEditPageState extends State<ProfileEditPage> {
   late final TextEditingController _nicknameController;
   late final TextEditingController _signatureController;
+  late String _avatarUrl;
+  bool _avatarChanged = false;
 
   @override
   void initState() {
@@ -27,6 +34,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
       text: user?.displayName == '未登录用户' ? '' : user?.displayName ?? '',
     );
     _signatureController = TextEditingController(text: user?.signature ?? '');
+    _avatarUrl = user?.avatarUrl ?? '';
   }
 
   @override
@@ -43,16 +51,61 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
       ToastUtil.show('请输入昵称');
       return;
     }
-    await context.read<UserProvider>().updateLocalProfile(
+    final userProvider = context.read<UserProvider>();
+    final gender = userProvider.user?.gender ?? 0;
+    final avatarUrl = await _persistPickedAvatar();
+    if (!mounted) {
+      return;
+    }
+    await userProvider.updateLocalProfile(
       nickname: nickname,
       signature: signature,
-      gender: context.read<UserProvider>().user?.gender ?? 0,
+      gender: gender,
+      avatarUrl: avatarUrl,
     );
     if (!mounted) {
       return;
     }
     ToastUtil.show('资料已保存');
     AppRoutes.back(context);
+  }
+
+  Future<void> _pickAvatar() async {
+    try {
+      final image = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 512,
+        maxHeight: 512,
+        imageQuality: 82,
+      );
+      if (image == null || !mounted) {
+        return;
+      }
+      setState(() {
+        _avatarUrl = image.path;
+        _avatarChanged = true;
+      });
+    } catch (_) {
+      ToastUtil.show('无法打开相册，请检查权限');
+    }
+  }
+
+  Future<String> _persistPickedAvatar() async {
+    if (!_avatarChanged || _avatarUrl.isEmpty) {
+      return _avatarUrl;
+    }
+    final source = File(_avatarUrl);
+    if (!source.existsSync()) {
+      return _avatarUrl;
+    }
+    final directory = await getApplicationDocumentsDirectory();
+    final extension = _fileExtension(source.path);
+    final timestamp = DateTime.now().millisecondsSinceEpoch;
+    final saved = File(
+      '${directory.path}${Platform.pathSeparator}profile_avatar_$timestamp$extension',
+    );
+    await source.copy(saved.path);
+    return saved.path;
   }
 
   @override
@@ -121,7 +174,12 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Center(child: _AvatarEditor(user: user)),
+                              Center(
+                                child: _AvatarEditor(
+                                  avatarUrl: _avatarUrl,
+                                  onTap: _pickAvatar,
+                                ),
+                              ),
                               const SizedBox(height: 30),
                               _EditGroup(
                                 children: [
@@ -139,7 +197,10 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                                     maxLength: 20,
                                     minLines: 1,
                                     maxLines: 3,
-                                    showDivider: false,
+                                  ),
+                                  _ReadonlyInfoRow(
+                                    label: '账号',
+                                    value: _accountText(user),
                                   ),
                                 ],
                               ),
@@ -169,64 +230,77 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
   }
 }
 
-class _AvatarEditor extends StatelessWidget {
-  const _AvatarEditor({required this.user});
+String _fileExtension(String path) {
+  final dotIndex = path.lastIndexOf('.');
+  if (dotIndex < 0 || dotIndex == path.length - 1) {
+    return '.jpg';
+  }
+  return path.substring(dotIndex);
+}
 
-  final UserModel? user;
+String _accountText(UserModel? user) {
+  if (user == null) {
+    return '未登录';
+  }
+  if (user.username.isNotEmpty) {
+    return user.username;
+  }
+  if (user.email.isNotEmpty) {
+    return user.email;
+  }
+  if (user.emailMasked.isNotEmpty) {
+    return user.emailMasked;
+  }
+  return user.mobileMasked.isNotEmpty ? user.mobileMasked : '未绑定';
+}
+
+class _AvatarEditor extends StatelessWidget {
+  const _AvatarEditor({required this.avatarUrl, required this.onTap});
+
+  final String avatarUrl;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Container(
-          width: 92,
-          height: 92,
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: AppTheme.flameGradient,
-            border: Border.all(color: AppTheme.brandGold, width: 1.6),
-            boxShadow: [
-              BoxShadow(
-                color: AppTheme.brandRed.withValues(alpha: 0.28),
-                blurRadius: 24,
-                offset: const Offset(0, 10),
-              ),
-            ],
-          ),
-          child: CircleAvatar(
-            backgroundColor: const Color(0xFF321015),
-            backgroundImage: user?.avatarUrl.isNotEmpty == true
-                ? NetworkImage(user!.avatarUrl)
-                : null,
-            child: user?.avatarUrl.isNotEmpty == true
-                ? null
-                : const Icon(Icons.person, color: Colors.white, size: 44),
-          ),
-        ),
-        Positioned(
-          right: -2,
-          bottom: 4,
-          child: GestureDetector(
-            onTap: () => ToastUtil.show('头像上传暂未开放'),
-            child: Container(
-              width: 30,
-              height: 30,
-              decoration: BoxDecoration(
-                color: const Color(0xFF4B3932),
-                shape: BoxShape.circle,
-                border: Border.all(color: Colors.white, width: 2),
-              ),
-              child: const Icon(
-                Icons.photo_camera,
-                color: Colors.white,
-                size: 16,
+    final avatarProvider = avatarImageProvider(avatarUrl);
+    return ExcludeFocus(
+      child: GestureDetector(
+        onTap: onTap,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            SizedBox(
+              width: 92,
+              height: 92,
+              child: CircleAvatar(
+                backgroundColor: const Color(0xFF321015),
+                backgroundImage: avatarProvider,
+                child: avatarProvider == null
+                    ? const Icon(Icons.person, color: Colors.white, size: 44)
+                    : null,
               ),
             ),
-          ),
+            Positioned(
+              right: -2,
+              bottom: 4,
+              child: Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF4B3932),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white, width: 2),
+                ),
+                child: const Icon(
+                  Icons.photo_camera,
+                  color: Colors.white,
+                  size: 16,
+                ),
+              ),
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }
@@ -242,9 +316,58 @@ class _EditGroup extends StatelessWidget {
       decoration: BoxDecoration(
         color: const Color(0xFF2A090D).withValues(alpha: 0.95),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppTheme.brandRed.withValues(alpha: 0.18)),
       ),
       child: Column(children: children),
+    );
+  }
+}
+
+class _ReadonlyInfoRow extends StatelessWidget {
+  const _ReadonlyInfoRow({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      constraints: const BoxConstraints(minHeight: 58),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 62,
+            height: 24,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                label,
+                style: const TextStyle(
+                  color: AppTheme.textSecondary,
+                  fontSize: 15,
+                  height: 1.2,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 15,
+                height: 1.2,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          const Icon(Icons.lock_outline, color: AppTheme.textDim, size: 16),
+        ],
+      ),
     );
   }
 }
@@ -257,7 +380,6 @@ class _EditTextRow extends StatefulWidget {
     required this.maxLength,
     this.minLines,
     this.maxLines = 1,
-    this.showDivider = true,
   });
 
   final String label;
@@ -266,7 +388,6 @@ class _EditTextRow extends StatefulWidget {
   final int maxLength;
   final int? minLines;
   final int maxLines;
-  final bool showDivider;
 
   @override
   State<_EditTextRow> createState() => _EditTextRowState();
@@ -307,11 +428,9 @@ class _EditTextRowState extends State<_EditTextRow> {
       constraints: BoxConstraints(minHeight: isMultiline ? 82 : 58),
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
       decoration: BoxDecoration(
-        border: widget.showDivider
-            ? Border(
-                bottom: BorderSide(color: Colors.white.withValues(alpha: 0.06)),
-              )
-            : null,
+        border: Border(
+          bottom: BorderSide(color: Colors.white.withValues(alpha: 0.06)),
+        ),
       ),
       child: Stack(
         children: [

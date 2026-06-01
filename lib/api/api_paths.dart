@@ -16,13 +16,14 @@ class ApiPaths {
   static const String categoryList = '/api/categories';
   static const String emailRegisterCodeSend =
       '/api/auth/register/email/code/send';
-  static const String emailRegister = '/api/auth/register/email';
-  static const String emailLogin = '/api/auth/login/email';
+  static const String register = '/api/auth/register';
+  static const String loginPassword = '/api/auth/login/password';
   static const String emailPasswordResetCodeSend =
       '/api/auth/password/email/code/send';
   static const String emailPasswordReset = '/api/auth/password/email/reset';
   static const String logout = '/api/auth/logout';
   static const String userMe = '/api/user/me';
+  static const String userAvatar = '/api/user/me/avatar';
 
   // 预留用户业务接口。后端路径不一致时，优先改这里。
   static const String favoriteList = '/api/user/favorites';

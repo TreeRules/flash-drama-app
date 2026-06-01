@@ -11,6 +11,7 @@ import '../providers/favorite_provider.dart';
 import '../providers/history_provider.dart';
 import '../providers/like_provider.dart';
 import '../providers/user_provider.dart';
+import '../utils/avatar_image_provider.dart';
 import '../utils/toast_util.dart';
 import '../widgets/app_top_bar.dart';
 import '../widgets/drama_card.dart';
@@ -122,7 +123,7 @@ class _ActiveMemberCard extends StatelessWidget {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(8, 2, 8, 12),
+          padding: const EdgeInsets.fromLTRB(8, 2, 8, 22),
           child: _ProfileIdentityRow(user: user),
         ),
         _VipBanner(level: level, user: user),
@@ -140,58 +141,78 @@ class _ProfileIdentityRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
+    final signature = user.signature.trim().isEmpty
+        ? '暂无个性签名'
+        : user.signature.trim();
+    final avatarProvider = avatarImageProvider(user.avatarUrl);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SizedBox(
-          width: 54,
-          height: 54,
-          child: CircleAvatar(
-            backgroundColor: const Color(0xFF321015),
-            backgroundImage: user.avatarUrl.isNotEmpty
-                ? NetworkImage(user.avatarUrl)
-                : null,
-            child: user.avatarUrl.isNotEmpty
-                ? null
-                : const Icon(
-                    Icons.person,
-                    color: AppTheme.textSecondary,
-                    size: 29,
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            SizedBox(
+              width: 54,
+              height: 54,
+              child: CircleAvatar(
+                backgroundColor: const Color(0xFF321015),
+                backgroundImage: avatarProvider,
+                child: avatarProvider != null
+                    ? null
+                    : const Icon(
+                        Icons.person,
+                        color: AppTheme.textSecondary,
+                        size: 29,
+                      ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    user.displayName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w900,
+                    ),
                   ),
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                user.displayName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w900,
-                ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '账号：${_accountText(user)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppTheme.textSecondary,
+                      fontSize: 11,
+                      height: 1.15,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 5),
-              Text(
-                '账号：${_accountText(user)}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: AppTheme.textSecondary,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ),
+            ),
+            const SizedBox(width: 10),
+            _EditProfileButton(
+              onTap: () => AppRoutes.push(context, AppRoutes.profileEdit),
+            ),
+          ],
         ),
-        const SizedBox(width: 10),
-        _EditProfileButton(
-          onTap: () => AppRoutes.push(context, AppRoutes.profileEdit),
+        const SizedBox(height: 8),
+        Text(
+          signature,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            color: Colors.white70,
+            fontSize: 12,
+            height: 1.15,
+            fontWeight: FontWeight.w700,
+          ),
         ),
       ],
     );
@@ -206,6 +227,7 @@ class _VipBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isMember = user.memberActive;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
@@ -226,7 +248,7 @@ class _VipBanner extends StatelessWidget {
                 child: Row(
                   children: [
                     Text(
-                      'VIP会员',
+                      isMember ? 'VIP会员' : '暂未开通会员',
                       style: const TextStyle(
                         color: Color(0xFF2B1D18),
                         fontSize: 20,
@@ -244,7 +266,7 @@ class _VipBanner extends StatelessWidget {
                         borderRadius: BorderRadius.circular(999),
                       ),
                       child: Text(
-                        '${level.label} · ${level.name}',
+                        isMember ? '${level.label} · ${level.name}' : '非会员',
                         style: const TextStyle(
                           color: Color(0xFF4A2B11),
                           fontSize: 11,
@@ -267,7 +289,7 @@ class _VipBanner extends StatelessWidget {
                     borderRadius: BorderRadius.circular(999),
                   ),
                 ),
-                child: const Text('立即查看'),
+                child: Text(isMember ? '立即查看' : '立即开通'),
               ),
             ],
           ),
@@ -280,22 +302,22 @@ class _VipBanner extends StatelessWidget {
                 subtitle: '${user.coinBalance} 枚',
               ),
               const _LightDivider(),
-              const _VipBannerItem(
+              _VipBannerItem(
                 icon: Icons.workspace_premium,
                 title: '有效期',
-                subtitle: '永久有效',
+                subtitle: _memberExpireText(user),
               ),
               const _LightDivider(),
-              const _VipBannerItem(
+              _VipBannerItem(
                 icon: Icons.all_inclusive,
                 title: '核心权益',
-                subtitle: '无限观看',
+                subtitle: isMember ? '无限观看' : '开通可享',
               ),
               const _LightDivider(),
-              const _VipBannerItem(
+              _VipBannerItem(
                 icon: Icons.block,
                 title: '去广告',
-                subtitle: '已开启',
+                subtitle: isMember ? '已开启' : '未开启',
               ),
             ],
           ),
@@ -445,10 +467,27 @@ String _accountText(UserModel? user) {
   if (user == null) {
     return '未登录';
   }
+  if (user.username.isNotEmpty) {
+    return user.username;
+  }
+  if (user.email.isNotEmpty) {
+    return user.email;
+  }
   if (user.emailMasked.isNotEmpty) {
     return user.emailMasked;
   }
   return user.mobileMasked.isNotEmpty ? user.mobileMasked : '未绑定';
+}
+
+String _memberExpireText(UserModel user) {
+  if (!user.memberActive) {
+    return '未开通';
+  }
+  final expiredAt = user.memberExpiredAt;
+  if (expiredAt == null) {
+    return '永久有效';
+  }
+  return '${expiredAt.year}-${expiredAt.month.toString().padLeft(2, '0')}-${expiredAt.day.toString().padLeft(2, '0')}';
 }
 
 class _TopMiniButton extends StatelessWidget {
@@ -601,7 +640,7 @@ class _WatchHistorySection extends StatelessWidget {
       builder: (context, provider, _) {
         final records = provider.records
             .where((record) => record.drama != null)
-            .take(6)
+            .take(3)
             .toList();
         return _Section(
           title: '观看历史',
@@ -641,17 +680,26 @@ class _WatchHistorySection extends StatelessWidget {
             ),
             child: records.isEmpty
                 ? const SizedBox(height: 116, child: _CompactHistoryEmptyView())
-                : SizedBox(
-                    height: 134,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: records.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 10),
-                      itemBuilder: (context, index) => _HistoryMiniCard(
-                        record: records[index],
-                        showMeta: false,
-                      ),
-                    ),
+                : LayoutBuilder(
+                    builder: (context, constraints) {
+                      const spacing = 10.0;
+                      final cardWidth =
+                          (constraints.maxWidth - spacing * 2) / 3;
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          for (var index = 0; index < records.length; index++)
+                            ...[
+                              if (index > 0) const SizedBox(width: spacing),
+                              _HistoryMiniCard(
+                                record: records[index],
+                                showMeta: false,
+                                width: cardWidth,
+                              ),
+                            ],
+                        ],
+                      );
+                    },
                   ),
           ),
         );
@@ -689,10 +737,15 @@ class _CompactHistoryEmptyView extends StatelessWidget {
 }
 
 class _HistoryMiniCard extends StatelessWidget {
-  const _HistoryMiniCard({required this.record, this.showMeta = true});
+  const _HistoryMiniCard({
+    required this.record,
+    this.showMeta = true,
+    this.width,
+  });
 
   final HistoryRecord record;
   final bool showMeta;
+  final double? width;
 
   @override
   Widget build(BuildContext context) {
@@ -704,12 +757,12 @@ class _HistoryMiniCard extends StatelessWidget {
       onTap: () =>
           AppRoutes.toPlay(context, dramaId: drama.id, episodeId: episode?.id),
       child: SizedBox(
-        width: showMeta ? double.infinity : 100,
+        width: width ?? (showMeta ? double.infinity : 100),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SizedBox(
-              height: showMeta ? 132 : null,
+              width: double.infinity,
               child: AspectRatio(
                 aspectRatio: 3 / 4,
                 child: ClipRRect(
@@ -781,37 +834,57 @@ class _WatchHistoryListPageState extends State<WatchHistoryListPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.transparent,
+      backgroundColor: AppTheme.darkBg,
       appBar: const AppTopBar(title: '观看历史'),
-      body: DecoratedBox(
-        decoration: const BoxDecoration(gradient: AppTheme.pageGradient),
-        child: SafeArea(
-          top: false,
-          child: Consumer<HistoryProvider>(
-            builder: (context, provider, _) {
-              final records = provider.records
-                  .where((record) => record.drama != null)
-                  .toList();
-              if (records.isEmpty) {
-                return const EmptyView(
-                  title: '暂无观看历史',
-                  subtitle: '播放短剧后会自动同步到这里',
-                );
-              }
-              return GridView.builder(
-                padding: const EdgeInsets.fromLTRB(18, 16, 18, 104),
-                itemCount: records.length,
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 3,
-                  crossAxisSpacing: 10,
-                  mainAxisSpacing: 14,
-                  mainAxisExtent: 194,
-                ),
-                itemBuilder: (context, index) =>
-                    _HistoryMiniCard(record: records[index]),
+      body: SafeArea(
+        top: false,
+        child: Consumer<HistoryProvider>(
+          builder: (context, provider, _) {
+            final records = provider.records
+                .where((record) => record.drama != null)
+                .toList();
+            if (records.isEmpty) {
+              return const EmptyView(
+                title: '暂无观看历史',
+                subtitle: '播放短剧后会自动同步到这里',
               );
-            },
-          ),
+            }
+            return LayoutBuilder(
+              builder: (context, constraints) {
+                const horizontalPadding = 14.0;
+                const crossAxisSpacing = 8.0;
+                final textScaler = MediaQuery.textScalerOf(context);
+                final itemWidth =
+                    (constraints.maxWidth -
+                        horizontalPadding * 2 -
+                        crossAxisSpacing * 2) /
+                    3;
+                final coverHeight = itemWidth * 4 / 3;
+                final titleHeight = textScaler.scale(12) * 1.15;
+                final metaHeight = textScaler.scale(11) * 1.15;
+                final itemHeight =
+                    coverHeight + 6 + titleHeight + 4 + metaHeight + 18;
+                return GridView.builder(
+                  padding: const EdgeInsets.fromLTRB(
+                    horizontalPadding,
+                    16,
+                    horizontalPadding,
+                    104,
+                  ),
+                  itemCount: records.length,
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 3,
+                    crossAxisSpacing: crossAxisSpacing,
+                    mainAxisSpacing: 14,
+                    mainAxisExtent: itemHeight,
+                  ),
+                  itemBuilder: (context, index) => _HistoryMiniCard(
+                    record: records[index],
+                  ),
+                );
+              },
+            );
+          },
         ),
       ),
     );

@@ -54,132 +54,6 @@ class MemberCenterPage extends StatelessWidget {
   }
 }
 
-class _GroupBuyPage extends StatelessWidget {
-  const _GroupBuyPage({required this.plan});
-
-  final _MemberPlan plan;
-
-  @override
-  Widget build(BuildContext context) {
-    final user = context.watch<UserProvider>().user;
-    final coinBalance = user?.coinBalance ?? 0;
-    final rebateRate = coinBalance >= 100 ? '20%' : '10%';
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      appBar: AppTopBar(title: '${plan.name}拼团'),
-      body: DecoratedBox(
-        decoration: const BoxDecoration(gradient: AppTheme.pageGradient),
-        child: SafeArea(
-          top: false,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
-            children: [
-              Container(
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Color(0xFF431820),
-                      Color(0xFF2D0D12),
-                    ],
-                    stops: [0, 1],
-                  ),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: Colors.white10),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '${plan.name} · 拼团 5 折',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 22,
-                              fontWeight: FontWeight.w900,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          plan.groupPriceText(context),
-                          style: const TextStyle(
-                            color: AppTheme.brandGold,
-                            fontSize: 24,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    const _ProgressLabel(current: 0, target: 5),
-                    const SizedBox(height: 10),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(999),
-                      child: LinearProgressIndicator(
-                        minHeight: 8,
-                        value: 0,
-                        backgroundColor: Colors.white.withValues(alpha: 0.12),
-                        color: AppTheme.brandGold,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    const Text(
-                      '当前暂无成员，发起后邀请好友加入即可成团。',
-                      style: TextStyle(
-                        color: AppTheme.textSecondary,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 18),
-              const _SectionTitle(title: '团长返利规则'),
-              const SizedBox(height: 10),
-              _RuleTile(
-                icon: Icons.savings_outlined,
-                title: '基础返利',
-                subtitle: '成团后团长获得实付金额 10% 返利',
-                active: true,
-              ),
-              const SizedBox(height: 10),
-              _RuleTile(
-                icon: Icons.local_fire_department,
-                title: '持币翻倍',
-                subtitle: '持币 >= 100 枚时，团长返利翻倍至 20%',
-                active: coinBalance >= 100,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                '当前持币 $coinBalance 枚 · 本次团长返利比例 $rebateRate',
-                style: const TextStyle(
-                  color: AppTheme.brandGold,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-              const SizedBox(height: 22),
-              FilledButton.icon(
-                onPressed: () => ToastUtil.show('支付通道接入后即可发起拼团'),
-                icon: const Icon(Icons.group_add),
-                label: const Text('发起拼团'),
-                style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 15),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _MemberHero extends StatelessWidget {
   const _MemberHero({required this.user});
 
@@ -188,6 +62,7 @@ class _MemberHero extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final coinBalance = user?.coinBalance ?? 0;
+    final isMember = user?.memberActive == true;
     return Container(
       constraints: const BoxConstraints(minHeight: 174),
       padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
@@ -215,7 +90,7 @@ class _MemberHero extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            '已开通会员 · 持币 $coinBalance 枚',
+            isMember ? '已开通会员 · 持币 $coinBalance 枚' : '暂未开通会员 · 持币 $coinBalance 枚',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
@@ -237,13 +112,17 @@ class _MemberHero extends StatelessWidget {
               borderRadius: BorderRadius.circular(12),
               border: Border.all(color: Color(0xFF5A3B70)),
             ),
-            child: const Row(
+            child: Row(
               children: [
-                Icon(Icons.all_inclusive, color: Color(0xFFE8C37F), size: 18),
-                SizedBox(width: 8),
+                const Icon(
+                  Icons.all_inclusive,
+                  color: Color(0xFFE8C37F),
+                  size: 18,
+                ),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    '无限观看 · 去广告',
+                    isMember ? '无限观看 · 去广告' : '开通会员后可免广告',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -257,8 +136,8 @@ class _MemberHero extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
-          const Text(
-            '购买成功后自动刷新个人中心权益。',
+          Text(
+            isMember ? '会员权益已生效，播放广告会自动跳过。' : '开通会员后可享受免广告权益。',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
@@ -450,9 +329,7 @@ class _PlanTile extends StatelessWidget {
             right: 0,
             bottom: 4,
             child: FilledButton(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => _GroupBuyPage(plan: plan)),
-              ),
+              onPressed: () => _startDirectPayment(context, plan),
               style: FilledButton.styleFrom(
                 backgroundColor: tone.buttonColor,
                 foregroundColor: Colors.white,
@@ -469,6 +346,10 @@ class _PlanTile extends StatelessWidget {
       ),
     );
   }
+}
+
+void _startDirectPayment(BuildContext context, _MemberPlan plan) {
+  ToastUtil.show('支付通道接入后即可开通${plan.name}');
 }
 
 enum _PlanTone {
@@ -569,109 +450,6 @@ class _BenefitGrid extends StatelessWidget {
   }
 }
 
-class _RuleTile extends StatelessWidget {
-  const _RuleTile({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.active,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final bool active;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Colors.white.withValues(alpha: 0.070),
-            Colors.white.withValues(alpha: 0.048),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: active
-              ? AppTheme.brandGold.withValues(alpha: 0.34)
-              : Colors.white.withValues(alpha: 0.09),
-        ),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            icon,
-            color: active ? AppTheme.brandGold : AppTheme.textSecondary,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  subtitle,
-                  style: const TextStyle(
-                    color: AppTheme.textSecondary,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ProgressLabel extends StatelessWidget {
-  const _ProgressLabel({required this.current, required this.target});
-
-  final int current;
-  final int target;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        const Expanded(
-          child: Text(
-            '当前拼团人数',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 13,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-        ),
-        Text(
-          '$current/$target',
-          style: const TextStyle(
-            color: AppTheme.brandGold,
-            fontSize: 14,
-            fontWeight: FontWeight.w900,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 class _SectionTitle extends StatelessWidget {
   const _SectionTitle({required this.title});
 
@@ -715,8 +493,6 @@ class _MemberPlan {
   }
 
   String priceText(BuildContext context) => _currencyText(context, 1);
-
-  String groupPriceText(BuildContext context) => _currencyText(context, 0.5);
 
   String _currencyText(BuildContext context, double multiplier) {
     final locale = Localizations.localeOf(context);

@@ -112,6 +112,38 @@ class PlayerProvider extends ChangeNotifier {
     }
   }
 
+  Future<void> refreshCurrentPlayUrl() async {
+    final episode = _currentEpisode;
+    final dramaId = episode?.dramaId ?? _drama?.id ?? 0;
+    final episodeId = episode?.id ?? 0;
+    if (episode == null || dramaId <= 0 || episodeId <= 0) {
+      return;
+    }
+    try {
+      final withPlayUrl = await DramaApi.fetchEpisodePlay(
+        dramaId: dramaId,
+        episodeId: episodeId,
+      );
+      if (withPlayUrl.playableUrl.isEmpty) {
+        return;
+      }
+      final playableEpisode = _mergePlayableEpisode(
+        source: episode,
+        playable: withPlayUrl,
+        dramaId: dramaId,
+      );
+      _currentEpisode = playableEpisode;
+      final index = _episodes.indexWhere((item) => item.id == episodeId);
+      if (index >= 0) {
+        _episodes[index] = playableEpisode;
+      }
+      _playError = null;
+      notifyListeners();
+    } catch (_) {
+      // Keep the previous error state visible; the current URL may simply be bad.
+    }
+  }
+
   EpisodeModel _mergePlayableEpisode({
     required EpisodeModel source,
     required EpisodeModel playable,
@@ -119,9 +151,7 @@ class PlayerProvider extends ChangeNotifier {
   }) {
     return EpisodeModel(
       id: source.id,
-      dramaId: source.dramaId > 0
-          ? source.dramaId
-          : dramaId,
+      dramaId: source.dramaId > 0 ? source.dramaId : dramaId,
       episodeNo: source.episodeNo,
       title: playable.title.isNotEmpty ? playable.title : source.title,
       summary: playable.summary.isNotEmpty ? playable.summary : source.summary,

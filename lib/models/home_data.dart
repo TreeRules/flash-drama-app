@@ -16,6 +16,7 @@ class HomeData {
     final json = JsonReader.mapOf(value);
     return HomeData(
       recommendList: JsonReader.modelList(json, const [
+        'todayRecommendList',
         'recommendList',
         'recommend_list',
         'bannerList',

@@ -3,7 +3,9 @@ import '../utils/json_reader.dart';
 class UserModel {
   const UserModel({
     this.id = 0,
+    this.username = '',
     this.mobileMasked = '',
+    this.email = '',
     this.emailMasked = '',
     this.nickname = '',
     this.avatarUrl = '',
@@ -23,7 +25,9 @@ class UserModel {
   });
 
   final int id;
+  final String username;
   final String mobileMasked;
+  final String email;
   final String emailMasked;
   final String nickname;
   final String avatarUrl;
@@ -48,6 +52,12 @@ class UserModel {
     if (mobileMasked.isNotEmpty) {
       return mobileMasked;
     }
+    if (username.isNotEmpty) {
+      return username;
+    }
+    if (email.isNotEmpty) {
+      return email;
+    }
     if (emailMasked.isNotEmpty) {
       return emailMasked;
     }
@@ -58,6 +68,11 @@ class UserModel {
     final json = JsonReader.mapOf(value);
     return UserModel(
       id: JsonReader.intValue(json, const ['id', 'userId', '用户id']),
+      username: JsonReader.string(json, const [
+        'username',
+        'account',
+        'loginName',
+      ]),
       mobileMasked: JsonReader.string(json, const [
         'mobileMasked',
         'mobile',
@@ -65,9 +80,9 @@ class UserModel {
       ]),
       emailMasked: JsonReader.string(json, const [
         'emailMasked',
-        'email',
         'mail',
       ]),
+      email: JsonReader.string(json, const ['email']),
       nickname: JsonReader.string(json, const [
         'nickname',
         'nickName',
@@ -147,7 +162,9 @@ class UserModel {
   Map<String, dynamic> toJson() {
     return {
       'id': id,
+      'username': username,
       'mobileMasked': mobileMasked,
+      'email': email,
       'emailMasked': emailMasked,
       'nickname': nickname,
       'avatarUrl': avatarUrl,
@@ -169,7 +186,9 @@ class UserModel {
 
   UserModel copyWith({
     int? id,
+    String? username,
     String? mobileMasked,
+    String? email,
     String? emailMasked,
     String? nickname,
     String? avatarUrl,
@@ -191,7 +210,9 @@ class UserModel {
   }) {
     return UserModel(
       id: id ?? this.id,
+      username: username ?? this.username,
       mobileMasked: mobileMasked ?? this.mobileMasked,
+      email: email ?? this.email,
       emailMasked: emailMasked ?? this.emailMasked,
       nickname: nickname ?? this.nickname,
       avatarUrl: avatarUrl ?? this.avatarUrl,
