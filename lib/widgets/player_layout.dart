@@ -516,18 +516,10 @@ class _PlayerLayoutState extends State<PlayerLayout> {
       return Chewie(controller: controller);
     }
     if (widget.playUrl.isEmpty) {
-      return Stack(
-        fit: StackFit.expand,
-        children: [
-          NetworkImageView(url: widget.coverUrl, borderRadius: 0),
-          Container(color: Colors.black.withValues(alpha: 0.18)),
-        ],
-      );
+      return _buildLoadingCover(alpha: 0.18);
     }
     if (_initializing) {
-      return const Center(
-        child: CircularProgressIndicator(color: Colors.white),
-      );
+      return _buildLoadingCover(alpha: 0.34);
     }
     return Stack(
       fit: StackFit.expand,
@@ -568,6 +560,17 @@ class _PlayerLayoutState extends State<PlayerLayout> {
             ],
           ),
         ),
+      ],
+    );
+  }
+
+  Widget _buildLoadingCover({required double alpha}) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        NetworkImageView(url: widget.coverUrl, borderRadius: 0),
+        Container(color: Colors.black.withValues(alpha: alpha)),
+        const Center(child: CircularProgressIndicator(color: Colors.white)),
       ],
     );
   }

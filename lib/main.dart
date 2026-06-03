@@ -30,8 +30,8 @@ Future<void> main() async {
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
       statusBarColor: AppTheme.darkBg,
-      systemNavigationBarColor: AppTheme.darkBg,
-      systemNavigationBarDividerColor: AppTheme.darkBg,
+      systemNavigationBarColor: Colors.black,
+      systemNavigationBarDividerColor: Colors.black,
       statusBarIconBrightness: Brightness.light,
       statusBarBrightness: Brightness.dark,
       systemNavigationBarIconBrightness: Brightness.light,
@@ -53,8 +53,8 @@ class FlashDramaApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => DramaProvider()),
         ChangeNotifierProvider(create: (_) => CategoryProvider()),
         ChangeNotifierProvider(create: (_) => PlayerProvider()),
-        ChangeNotifierProvider(create: (_) => FavoriteProvider()),
-        ChangeNotifierProvider(create: (_) => LikeProvider()),
+        ChangeNotifierProvider(create: (_) => FavoriteProvider()..initialize()),
+        ChangeNotifierProvider(create: (_) => LikeProvider()..initialize()),
         ChangeNotifierProvider(create: (_) => HistoryProvider()),
       ],
       child: Consumer<LanguageProvider>(

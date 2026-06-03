@@ -226,6 +226,7 @@ class UserProvider extends ChangeNotifier {
       // 后端未启动或 token 已失效时，也要允许前端清理登录态。
     }
     await CacheUtil.clearToken();
+    await CacheUtil.clearUser();
     _user = null;
     _isLogin = false;
     notifyListeners();
@@ -246,18 +247,24 @@ class UserProvider extends ChangeNotifier {
     final remoteSignature = remote.signature.trim();
     final remoteAvatarUrl = remote.avatarUrl.trim();
     final accountText = account.trim();
+    final localUsername = sameUser ? local?.username.trim() ?? '' : '';
+    final localEmail = sameUser ? local?.email.trim() ?? '' : '';
+    final localEmailMasked = sameUser ? local?.emailMasked.trim() ?? '' : '';
+    final localMobileMasked = sameUser ? local?.mobileMasked.trim() ?? '' : '';
 
     return remote.copyWith(
       username: remote.username.isEmpty
-          ? (local?.username.isNotEmpty == true
-                ? local!.username
-                : accountText)
+          ? (localUsername.isNotEmpty ? localUsername : accountText)
           : null,
       email: remote.email.isEmpty
-          ? (local?.email.isNotEmpty == true ? local!.email : accountText)
+          ? (localEmail.isNotEmpty ? localEmail : accountText)
           : null,
-      emailMasked: remote.emailMasked.isEmpty ? local?.emailMasked : null,
-      mobileMasked: remote.mobileMasked.isEmpty ? local?.mobileMasked : null,
+      emailMasked: remote.emailMasked.isEmpty && localEmailMasked.isNotEmpty
+          ? localEmailMasked
+          : null,
+      mobileMasked: remote.mobileMasked.isEmpty && localMobileMasked.isNotEmpty
+          ? localMobileMasked
+          : null,
       nickname: _shouldKeepLocalNickname(remoteNickname, localNickname)
           ? localNickname
           : null,
@@ -279,12 +286,31 @@ class UserProvider extends ChangeNotifier {
     if (local == null) {
       return false;
     }
+    final normalizedAccount = account.trim().toLowerCase();
+    if (normalizedAccount.isNotEmpty) {
+      final remoteAccountKeys = {
+        remote.username.trim().toLowerCase(),
+        remote.email.trim().toLowerCase(),
+        remote.emailMasked.trim().toLowerCase(),
+      }..remove('');
+      final localAccountKeys = {
+        local.username.trim().toLowerCase(),
+        local.email.trim().toLowerCase(),
+        local.emailMasked.trim().toLowerCase(),
+      }..remove('');
+      if (remoteAccountKeys.contains(normalizedAccount) ||
+          localAccountKeys.contains(normalizedAccount)) {
+        return true;
+      }
+      if (localAccountKeys.isNotEmpty) {
+        return false;
+      }
+    }
     if (remote.id > 0 && local.id > 0) {
       if (remote.id == local.id) {
         return true;
       }
     }
-    final normalizedAccount = account.trim().toLowerCase();
     final values = [
       remote.username,
       remote.email,

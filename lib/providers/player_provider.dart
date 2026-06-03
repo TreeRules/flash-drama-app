@@ -24,10 +24,18 @@ class PlayerProvider extends ChangeNotifier {
     required int dramaId,
     int? episodeId,
     int? episodeNo,
+    DramaModel? initialDrama,
+    String initialPlayUrl = '',
   }) async {
     _loading = true;
-    _drama = null;
-    _currentEpisode = null;
+    _drama = initialDrama;
+    _currentEpisode = _initialEpisode(
+      dramaId: dramaId,
+      episodeId: episodeId,
+      episodeNo: episodeNo,
+      initialDrama: initialDrama,
+      initialPlayUrl: initialPlayUrl,
+    );
     _playError = null;
     _episodes.clear();
     notifyListeners();
@@ -57,12 +65,79 @@ class PlayerProvider extends ChangeNotifier {
             : matchedById >= 0
             ? matchedById
             : 0;
-        await selectEpisode(_episodes[matchedIndex]);
+        var selectedEpisode = _episodes[matchedIndex];
+        if (_shouldUseInitialPlayUrl(
+          selectedEpisode,
+          episodeId: episodeId,
+          episodeNo: episodeNo,
+          initialPlayUrl: initialPlayUrl,
+        )) {
+          selectedEpisode = EpisodeModel(
+            id: selectedEpisode.id,
+            dramaId: selectedEpisode.dramaId > 0
+                ? selectedEpisode.dramaId
+                : dramaId,
+            episodeNo: selectedEpisode.episodeNo,
+            title: selectedEpisode.title,
+            summary: selectedEpisode.summary,
+            coverUrl: selectedEpisode.coverUrl,
+            playUrl: initialPlayUrl,
+            videoUrl: selectedEpisode.videoUrl,
+            durationSeconds: selectedEpisode.durationSeconds,
+            accessType: selectedEpisode.accessType,
+            coinPrice: selectedEpisode.coinPrice,
+            supportMember: selectedEpisode.supportMember,
+            adFree: selectedEpisode.adFree,
+            publishedAt: selectedEpisode.publishedAt,
+          );
+          _episodes[matchedIndex] = selectedEpisode;
+        }
+        await selectEpisode(selectedEpisode);
       }
     } finally {
       _loading = false;
       notifyListeners();
     }
+  }
+
+  EpisodeModel? _initialEpisode({
+    required int dramaId,
+    int? episodeId,
+    int? episodeNo,
+    DramaModel? initialDrama,
+    required String initialPlayUrl,
+  }) {
+    if (initialDrama == null && initialPlayUrl.isEmpty) {
+      return null;
+    }
+    final resolvedEpisodeId = episodeId != null && episodeId > 0
+        ? episodeId
+        : initialDrama?.firstEpisodeId ?? 0;
+    final resolvedEpisodeNo = episodeNo != null && episodeNo > 0
+        ? episodeNo
+        : initialDrama?.firstEpisodeNo ?? 1;
+    return EpisodeModel(
+      id: resolvedEpisodeId,
+      dramaId: dramaId,
+      episodeNo: resolvedEpisodeNo,
+      coverUrl: initialDrama?.coverUrl ?? '',
+      playUrl: initialPlayUrl,
+    );
+  }
+
+  bool _shouldUseInitialPlayUrl(
+    EpisodeModel episode, {
+    int? episodeId,
+    int? episodeNo,
+    required String initialPlayUrl,
+  }) {
+    if (initialPlayUrl.isEmpty || episode.playableUrl.isNotEmpty) {
+      return false;
+    }
+    final sameId = episodeId != null && episodeId > 0 && episode.id == episodeId;
+    final sameNo =
+        episodeNo != null && episodeNo > 0 && episode.episodeNo == episodeNo;
+    return sameId || sameNo || episodeId == null && episodeNo == null;
   }
 
   List<EpisodeModel> _normalizeEpisodes(List<EpisodeModel> episodes) {

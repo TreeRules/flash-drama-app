@@ -139,7 +139,7 @@ class _LoginPageState extends State<LoginPage> {
         statusBarColor: Color(0xFF5A0711),
         statusBarIconBrightness: Brightness.light,
         statusBarBrightness: Brightness.dark,
-        systemNavigationBarColor: Color(0xFF3D0610),
+        systemNavigationBarColor: Colors.black,
         systemNavigationBarIconBrightness: Brightness.light,
       ),
       child: Scaffold(

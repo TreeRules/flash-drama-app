@@ -27,6 +27,8 @@ class _HomePageState extends State<HomePage> {
   int? _selectedCategoryId;
   String _selectedCategoryName = '';
   bool _hotSelected = false;
+  bool _categorySwitching = false;
+  int _categorySwitchToken = 0;
 
   @override
   void initState() {
@@ -85,7 +87,7 @@ class _HomePageState extends State<HomePage> {
               final dramas = _homeDramas(provider);
               final emptyView = _selectedCategoryId == null && !_hotSelected
                   ? EmptyView(onRetry: _refresh)
-                  : const EmptyView(title: '该分类下暂无短剧');
+                  : EmptyView(title: AppText.of(language, 'categoryEmpty'));
               if (provider.loading && dramas.isEmpty) {
                 return LoadingView(message: AppText.of(language, 'loadingHome'));
               }
@@ -104,17 +106,27 @@ class _HomePageState extends State<HomePage> {
                             selectedCategoryId: _selectedCategoryId,
                             hotSelected: _hotSelected,
                             onSelected: (id, name, hot) {
+                              final switchToken = ++_categorySwitchToken;
                               setState(() {
                                 _selectedCategoryId = id;
                                 _selectedCategoryName = name;
                                 _hotSelected = hot;
+                                _categorySwitching = true;
                               });
-                              context.read<DramaProvider>().refreshList(
+                              final dramaProvider =
+                                  context.read<DramaProvider>();
+                              dramaProvider.refreshList(
                                 categoryId: hot ? null : id,
                                 keyword: '',
                                 hot: hot,
                                 showError: false,
-                              ).catchError((_) {});
+                              ).catchError((_) {}).whenComplete(() {
+                                if (!mounted ||
+                                    switchToken != _categorySwitchToken) {
+                                  return;
+                                }
+                                setState(() => _categorySwitching = false);
+                              });
                             },
                           ),
                         ),
@@ -122,78 +134,87 @@ class _HomePageState extends State<HomePage> {
                     ),
                   ),
                   Expanded(
-                    child: SmartRefresher(
-                      controller: _refreshController,
-                      enablePullUp: provider.hasMore && dramas.isNotEmpty,
-                      onRefresh: _refresh,
-                      onLoading: _loadMore,
-                      child: dramas.isEmpty
-                          ? LayoutBuilder(
-                              builder: (context, constraints) {
-                                return SingleChildScrollView(
-                                  keyboardDismissBehavior:
-                                      ScrollViewKeyboardDismissBehavior.onDrag,
-                                  physics:
-                                      const AlwaysScrollableScrollPhysics(),
-                                  child: ConstrainedBox(
-                                    constraints: BoxConstraints(
-                                      minHeight: constraints.maxHeight,
+                    child: _categorySwitching
+                        ? LoadingView(
+                            message: AppText.of(language, 'loadingCategory'),
+                          )
+                        : SmartRefresher(
+                            controller: _refreshController,
+                            enablePullUp:
+                                provider.hasMore && dramas.isNotEmpty,
+                            onRefresh: _refresh,
+                            onLoading: _loadMore,
+                            child: dramas.isEmpty
+                                ? LayoutBuilder(
+                                    builder: (context, constraints) {
+                                      return SingleChildScrollView(
+                                        keyboardDismissBehavior:
+                                            ScrollViewKeyboardDismissBehavior
+                                                .onDrag,
+                                        physics:
+                                            const AlwaysScrollableScrollPhysics(),
+                                        child: ConstrainedBox(
+                                          constraints: BoxConstraints(
+                                            minHeight: constraints.maxHeight,
+                                          ),
+                                          child: Padding(
+                                            padding: const EdgeInsets.only(
+                                              bottom: 104,
+                                            ),
+                                            child: emptyView,
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  )
+                                : ListView(
+                                    keyboardDismissBehavior:
+                                        ScrollViewKeyboardDismissBehavior
+                                            .onDrag,
+                                    padding: const EdgeInsets.fromLTRB(
+                                      16,
+                                      18,
+                                      16,
+                                      104,
                                     ),
-                                    child: Padding(
-                                      padding: const EdgeInsets.only(
-                                        bottom: 104,
+                                    children: [
+                                      LayoutBuilder(
+                                        builder: (context, constraints) {
+                                          const crossAxisSpacing = 10.0;
+                                          const cardPadding = 5.0;
+                                          final itemWidth =
+                                              (constraints.maxWidth -
+                                                  crossAxisSpacing) /
+                                              2;
+                                          final coverWidth =
+                                              itemWidth - cardPadding * 2;
+                                          final coverHeight =
+                                              coverWidth * 4 / 3;
+                                          final cardHeight = coverHeight + 34;
+                                          return GridView.builder(
+                                            shrinkWrap: true,
+                                            physics:
+                                                const NeverScrollableScrollPhysics(),
+                                            itemCount: dramas.length,
+                                            gridDelegate:
+                                                SliverGridDelegateWithFixedCrossAxisCount(
+                                                  crossAxisCount: 2,
+                                                  crossAxisSpacing:
+                                                      crossAxisSpacing,
+                                                  mainAxisSpacing: 12,
+                                                  mainAxisExtent: cardHeight,
+                                                ),
+                                            itemBuilder: (context, index) =>
+                                                DramaCard(
+                                                  drama: dramas[index],
+                                                  playOnTap: true,
+                                                ),
+                                          );
+                                        },
                                       ),
-                                      child: emptyView,
-                                    ),
+                                    ],
                                   ),
-                                );
-                              },
-                            )
-                          : ListView(
-                              keyboardDismissBehavior:
-                                  ScrollViewKeyboardDismissBehavior.onDrag,
-                              padding: const EdgeInsets.fromLTRB(
-                                16,
-                                18,
-                                16,
-                                104,
-                              ),
-                              children: [
-                                LayoutBuilder(
-                                  builder: (context, constraints) {
-                                    const crossAxisSpacing = 10.0;
-                                    const cardPadding = 5.0;
-                                    final itemWidth =
-                                        (constraints.maxWidth -
-                                            crossAxisSpacing) /
-                                        2;
-                                    final coverWidth =
-                                        itemWidth - cardPadding * 2;
-                                    final coverHeight = coverWidth * 4 / 3;
-                                    final cardHeight = coverHeight + 34;
-                                    return GridView.builder(
-                                      shrinkWrap: true,
-                                      physics:
-                                          const NeverScrollableScrollPhysics(),
-                                      itemCount: dramas.length,
-                                      gridDelegate:
-                                          SliverGridDelegateWithFixedCrossAxisCount(
-                                            crossAxisCount: 2,
-                                            crossAxisSpacing: crossAxisSpacing,
-                                            mainAxisSpacing: 12,
-                                            mainAxisExtent: cardHeight,
-                                          ),
-                                      itemBuilder: (context, index) =>
-                                          DramaCard(
-                                            drama: dramas[index],
-                                            playOnTap: true,
-                                          ),
-                                    );
-                                  },
-                                ),
-                              ],
-                            ),
-                    ),
+                          ),
                   ),
                 ],
               );
@@ -345,7 +366,7 @@ class _CategoryTabs extends StatelessWidget {
             final label = isAll
                 ? AppText.of(language, 'all')
                 : isHot
-                ? '热播'
+                ? AppText.of(language, 'catHot')
                 : BackendTextLocalizer.category(
                     context,
                     category!.name,

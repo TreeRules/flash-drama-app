@@ -46,6 +46,7 @@ class _BottomTextNav extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final language = context.watch<LanguageProvider>().current;
+    final bottomInset = MediaQuery.of(context).padding.bottom;
     final labels = [
       AppText.of(language, 'navHome'),
       AppText.of(language, 'navVideo'),
@@ -58,60 +59,75 @@ class _BottomTextNav extends StatelessWidget {
       Icons.card_giftcard_outlined,
       Icons.person_outline,
     ];
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        color: Color(0xF022070B),
-        boxShadow: [
-          BoxShadow(
-            color: Color(0x66000000),
-            blurRadius: 14,
-            offset: Offset(0, -6),
-          ),
-        ],
-      ),
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
-          height: 58,
-          child: Row(
-            children: [
-              for (var i = 0; i < labels.length; i++)
-                Expanded(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => onSelected(i),
-                    child: Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            icons[i],
-                            color: selectedIndex == i
-                                ? const Color(0xFFFFC400)
-                                : Colors.white70,
-                            size: 20,
+    return ColoredBox(
+      color: Colors.black,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          DecoratedBox(
+            decoration: const BoxDecoration(
+              color: Color(0xF022070B),
+              boxShadow: [
+                BoxShadow(
+                  color: Color(0x66000000),
+                  blurRadius: 14,
+                  offset: Offset(0, -6),
+                ),
+              ],
+            ),
+            child: SizedBox(
+              height: 58,
+              child: Row(
+                children: [
+                  for (var i = 0; i < labels.length; i++)
+                    Expanded(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => onSelected(i),
+                        child: Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                icons[i],
+                                color: selectedIndex == i
+                                    ? const Color(0xFFFFC400)
+                                    : Colors.white70,
+                                size: 20,
+                              ),
+                              const SizedBox(height: 3),
+                              SizedBox(
+                                width: double.infinity,
+                                height: 14,
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    labels[i],
+                                    maxLines: 1,
+                                    overflow: TextOverflow.visible,
+                                    style: TextStyle(
+                                      color: selectedIndex == i
+                                          ? const Color(0xFFFFC400)
+                                          : Colors.white70,
+                                      fontSize: 12,
+                                      fontWeight: selectedIndex == i
+                                          ? FontWeight.w900
+                                          : FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(height: 3),
-                          Text(
-                            labels[i],
-                            style: TextStyle(
-                              color: selectedIndex == i
-                                  ? const Color(0xFFFFC400)
-                                  : Colors.white70,
-                              fontSize: 12,
-                              fontWeight: selectedIndex == i
-                                  ? FontWeight.w900
-                                  : FontWeight.w700,
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
                     ),
-                  ),
-                ),
-            ],
+                ],
+              ),
+            ),
           ),
-        ),
+          SizedBox(height: bottomInset),
+        ],
       ),
     );
   }

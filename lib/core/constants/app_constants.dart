@@ -10,6 +10,8 @@ class AppConstants {
   static const String userKey = 'flash_drama_user';
   static const String languageKey = 'flash_drama_language';
   static const String searchHistoryKey = 'flash_drama_search_history';
+  static const String likeListKey = 'flash_drama_like_list';
+  static const String favoriteListKey = 'flash_drama_favorite_list';
 
   static String get apiBaseUrl {
     const defined = String.fromEnvironment('API_BASE_URL');

@@ -31,7 +31,17 @@ class DramaCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(16),
       onLongPress: () => _showActionMenu(context),
       onTap: () => playOnTap
-          ? AppRoutes.toPlay(context, dramaId: drama.id)
+          ? AppRoutes.toPlay(
+              context,
+              dramaId: drama.id,
+              episodeId: drama.firstEpisodeId > 0
+                  ? drama.firstEpisodeId
+                  : null,
+              episodeNo: drama.firstEpisodeNo > 0
+                  ? drama.firstEpisodeNo
+                  : null,
+              initialDrama: drama,
+            )
           : AppRoutes.toDetail(context, dramaId: drama.id, initialDrama: drama),
       child: Container(
         padding: const EdgeInsets.all(5),

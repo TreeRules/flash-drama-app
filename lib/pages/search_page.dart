@@ -321,8 +321,8 @@ class _RecentSearchSection extends StatelessWidget {
       children: [
         Row(
           children: [
-            const Text(
-              '最近搜索',
+            Text(
+              context.t('recentSearches'),
               style: TextStyle(
                 color: Colors.white,
                 fontSize: 16,
@@ -348,12 +348,12 @@ class _RecentSearchSection extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         if (history.isEmpty)
-          const SizedBox(
+          SizedBox(
             height: 30,
             child: Align(
               alignment: Alignment.centerLeft,
               child: Text(
-                '暂无搜索记录',
+                context.t('noSearchHistory'),
                 style: TextStyle(
                   color: AppTheme.textSecondary,
                   fontSize: 13,
@@ -442,8 +442,8 @@ class _HotRecommendationsSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          '热搜推荐',
+        Text(
+          context.t('hotSearchRecommendations'),
           style: TextStyle(
             color: Colors.white,
             fontSize: 16,
@@ -462,12 +462,12 @@ class _HotRecommendationsSection extends StatelessWidget {
             ),
           )
         else if (dramas.isEmpty)
-          const SizedBox(
+          SizedBox(
             height: 64,
             child: Align(
               alignment: Alignment.centerLeft,
               child: Text(
-                '暂无热搜推荐',
+                context.t('noHotSearchRecommendations'),
                 style: TextStyle(
                   color: AppTheme.textSecondary,
                   fontSize: 13,
@@ -512,9 +512,11 @@ class _HotDramaCard extends StatelessWidget {
     final title = _displayTitle(drama);
     return InkWell(
       borderRadius: BorderRadius.circular(8),
-      onTap: () => AppRoutes.toDetail(
+      onTap: () => AppRoutes.toPlay(
         context,
         dramaId: drama.id,
+        episodeId: drama.firstEpisodeId > 0 ? drama.firstEpisodeId : null,
+        episodeNo: drama.firstEpisodeNo > 0 ? drama.firstEpisodeNo : null,
         initialDrama: drama,
       ),
       child: Column(

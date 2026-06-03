@@ -86,6 +86,8 @@ class AppRoutes {
     required int dramaId,
     int? episodeId,
     int? episodeNo,
+    DramaModel? initialDrama,
+    String initialPlayUrl = '',
   }) {
     return push<T>(
       context,
@@ -94,6 +96,8 @@ class AppRoutes {
         dramaId: dramaId,
         episodeId: episodeId,
         episodeNo: episodeNo,
+        initialDrama: initialDrama,
+        initialPlayUrl: initialPlayUrl,
       ),
     );
   }

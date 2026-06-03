@@ -249,12 +249,19 @@ class _VipBanner extends StatelessWidget {
               Expanded(
                 child: Row(
                   children: [
-                    Text(
-                      isMember ? context.t('vipMember') : context.t('notMemberYet'),
-                      style: const TextStyle(
-                        color: Color(0xFF2B1D18),
-                        fontSize: 20,
-                        fontWeight: FontWeight.w900,
+                    Flexible(
+                      child: Text(
+                        isMember
+                            ? context.t('vipMember')
+                            : context.t('notMemberYet'),
+                        maxLines: 2,
+                        softWrap: true,
+                        overflow: TextOverflow.visible,
+                        style: const TextStyle(
+                          color: Color(0xFF2B1D18),
+                          fontSize: 17,
+                          fontWeight: FontWeight.w900,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -321,7 +328,9 @@ class _VipBanner extends StatelessWidget {
               _VipBannerItem(
                 icon: Icons.all_inclusive,
                 title: context.t('coreBenefits'),
-                subtitle: isMember ? context.t('unlimitedWatch') : context.t('openToEnjoy'),
+                subtitle: isMember
+                    ? context.t('unlimitedWatch')
+                    : context.t('openToEnjoy'),
               ),
               const _LightDivider(),
               _VipBannerItem(
@@ -351,41 +360,73 @@ class _VipBannerItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Expanded(
-      child: Column(
-        children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: const Color(0xFF4A4244),
-              borderRadius: BorderRadius.circular(999),
+      child: SizedBox(
+        height: 74,
+        child: Column(
+          children: [
+            Container(
+              width: 28,
+              height: 28,
+              decoration: BoxDecoration(
+                color: const Color(0xFF4A4244),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Icon(icon, color: const Color(0xFFE8C272), size: 16),
             ),
-            child: Icon(icon, color: const Color(0xFFE8C272), size: 18),
-          ),
-          const SizedBox(height: 7),
-          Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: Color(0xFF6D5A50),
-              fontSize: 10,
-              fontWeight: FontWeight.w800,
+            const SizedBox(height: 5),
+            _ScaledBannerText(
+              text: title,
+              style: const TextStyle(
+                color: Color(0xFF6D5A50),
+                fontSize: 10,
+                fontWeight: FontWeight.w800,
+              ),
             ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            subtitle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: Color(0xFF2E2422),
-              fontSize: 10,
-              fontWeight: FontWeight.w900,
+            const SizedBox(height: 2),
+            _ScaledBannerText(
+              text: subtitle,
+              style: const TextStyle(
+                color: Color(0xFF2E2422),
+                fontSize: 10,
+                fontWeight: FontWeight.w900,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
+    );
+  }
+}
+
+class _ScaledBannerText extends StatelessWidget {
+  const _ScaledBannerText({required this.text, required this.style});
+
+  final String text;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return SizedBox(
+          width: double.infinity,
+          height: 19,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.center,
+            child: SizedBox(
+              width: constraints.maxWidth,
+              child: Text(
+                text,
+                softWrap: true,
+                overflow: TextOverflow.visible,
+                textAlign: TextAlign.center,
+                style: style.copyWith(height: 1.05),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -397,7 +438,7 @@ class _LightDivider extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: 1,
-      height: 44,
+      height: 56,
       color: const Color(0xFFD8C29E).withValues(alpha: 0.45),
     );
   }
@@ -1076,16 +1117,37 @@ class _InteractionGrid extends StatelessWidget {
     if (dramas.isEmpty) {
       return const EmptyView();
     }
-    return GridView.builder(
-      padding: const EdgeInsets.fromLTRB(18, 14, 18, 104),
-      itemCount: dramas.length,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        crossAxisSpacing: 18,
-        mainAxisSpacing: 14,
-        mainAxisExtent: 294,
-      ),
-      itemBuilder: (context, index) => DramaCard(drama: dramas[index]),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const horizontalPadding = 18.0;
+        const crossAxisSpacing = 18.0;
+        const cardPadding = 5.0;
+        final itemWidth =
+            (constraints.maxWidth - horizontalPadding * 2 - crossAxisSpacing) /
+            2;
+        final coverWidth = itemWidth - cardPadding * 2;
+        final coverHeight = coverWidth * 4 / 3;
+        final cardHeight = coverHeight + 34;
+        return GridView.builder(
+          padding: const EdgeInsets.fromLTRB(
+            horizontalPadding,
+            14,
+            horizontalPadding,
+            104,
+          ),
+          itemCount: dramas.length,
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2,
+            crossAxisSpacing: crossAxisSpacing,
+            mainAxisSpacing: 14,
+            mainAxisExtent: cardHeight,
+          ),
+          itemBuilder: (context, index) => DramaCard(
+            drama: dramas[index],
+            playOnTap: true,
+          ),
+        );
+      },
     );
   }
 }
@@ -1120,17 +1182,40 @@ class _FavoriteListPageState extends State<FavoriteListPage> {
                 subtitle: context.t('favoritesEmptySubtitle'),
               );
             }
-            return GridView.builder(
-              padding: const EdgeInsets.fromLTRB(18, 14, 18, 104),
-              itemCount: provider.favorites.length,
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                crossAxisSpacing: 18,
-                mainAxisSpacing: 14,
-                mainAxisExtent: 294,
-              ),
-              itemBuilder: (context, index) =>
-                  DramaCard(drama: provider.favorites[index]),
+            return LayoutBuilder(
+              builder: (context, constraints) {
+                const horizontalPadding = 18.0;
+                const crossAxisSpacing = 18.0;
+                const cardPadding = 5.0;
+                final itemWidth =
+                    (constraints.maxWidth -
+                        horizontalPadding * 2 -
+                        crossAxisSpacing) /
+                    2;
+                final coverWidth = itemWidth - cardPadding * 2;
+                final coverHeight = coverWidth * 4 / 3;
+                final cardHeight = coverHeight + 34;
+                return GridView.builder(
+                  padding: const EdgeInsets.fromLTRB(
+                    horizontalPadding,
+                    14,
+                    horizontalPadding,
+                    104,
+                  ),
+                  itemCount: provider.favorites.length,
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    crossAxisSpacing: crossAxisSpacing,
+                    mainAxisSpacing: 14,
+                    mainAxisExtent: cardHeight,
+                  ),
+                  itemBuilder: (context, index) =>
+                      DramaCard(
+                        drama: provider.favorites[index],
+                        playOnTap: true,
+                      ),
+                );
+              },
             );
           },
         ),

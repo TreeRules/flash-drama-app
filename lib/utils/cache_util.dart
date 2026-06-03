@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/constants/app_constants.dart';
+import '../models/drama_model.dart';
 import '../models/user_model.dart';
 
 class CacheUtil {
@@ -75,5 +76,32 @@ class CacheUtil {
 
   static Future<void> clearSearchHistory() async {
     await _prefs.remove(AppConstants.searchHistoryKey);
+  }
+
+  static List<DramaModel> readDramaList(String key) {
+    final raw = _prefs.getString(key);
+    if (raw == null || raw.isEmpty) {
+      return const [];
+    }
+    try {
+      final values = jsonDecode(raw);
+      if (values is! List) {
+        return const [];
+      }
+      return values
+          .whereType<Map>()
+          .map((item) => item.map((key, value) => MapEntry('$key', value)))
+          .map(DramaModel.fromJson)
+          .toList(growable: false);
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  static Future<void> saveDramaList(String key, List<DramaModel> values) async {
+    await _prefs.setString(
+      key,
+      jsonEncode(values.map((item) => item.toJson()).toList()),
+    );
   }
 }

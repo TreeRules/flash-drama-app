@@ -154,6 +154,7 @@ class DioClient {
       if (!AppConstants.successCodes.contains(apiResponse.code)) {
         if (apiResponse.code == AppConstants.unauthorizedCode) {
           await CacheUtil.clearToken();
+          await CacheUtil.clearUser();
         }
         throw ApiException(
           apiResponse.msg,
@@ -197,6 +198,7 @@ class DioClient {
     final statusCode = error.response?.statusCode;
     if (statusCode == 401) {
       CacheUtil.clearToken();
+      CacheUtil.clearUser();
       return const ApiException('登录已过期，请重新登录', code: 401);
     }
     switch (error.type) {

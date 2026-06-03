@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,6 +8,7 @@ import '../api/playback_ad_api.dart';
 import '../core/app_routes.dart';
 import '../core/constants/app_theme.dart';
 import '../l10n/app_text.dart';
+import '../models/drama_model.dart';
 import '../models/episode_model.dart';
 import '../models/playback_ad_model.dart';
 import '../providers/favorite_provider.dart';
@@ -23,11 +24,19 @@ import '../widgets/player_layout.dart';
 import '../utils/url_open_util.dart';
 
 class PlayPageArgs {
-  const PlayPageArgs({required this.dramaId, this.episodeId, this.episodeNo});
+  const PlayPageArgs({
+    required this.dramaId,
+    this.episodeId,
+    this.episodeNo,
+    this.initialDrama,
+    this.initialPlayUrl = '',
+  });
 
   final int dramaId;
   final int? episodeId;
   final int? episodeNo;
+  final DramaModel? initialDrama;
+  final String initialPlayUrl;
 }
 
 class PlayPage extends StatefulWidget {
@@ -43,6 +52,7 @@ class _PlayPageState extends State<PlayPage> {
   bool _playing = true;
   bool _seekDragLocked = false;
   bool _seriesEnded = false;
+  double _speed = 1;
   final ValueNotifier<PlayerSeekProgress> _seekProgressNotifier =
       ValueNotifier<PlayerSeekProgress>(const PlayerSeekProgress.hidden());
   final PlayerSeekController _seekController = PlayerSeekController();
@@ -95,6 +105,8 @@ class _PlayPageState extends State<PlayPage> {
         dramaId: widget.args.dramaId,
         episodeId: widget.args.episodeId,
         episodeNo: widget.args.episodeNo,
+        initialDrama: widget.args.initialDrama,
+        initialPlayUrl: widget.args.initialPlayUrl,
       );
       if (!mounted) {
         return;
@@ -135,6 +147,8 @@ class _PlayPageState extends State<PlayPage> {
                     dramaId: widget.args.dramaId,
                     episodeId: widget.args.episodeId,
                     episodeNo: widget.args.episodeNo,
+                    initialDrama: widget.args.initialDrama,
+                    initialPlayUrl: widget.args.initialPlayUrl,
                   ),
                 ),
               );
@@ -241,12 +255,15 @@ class _PlayPageState extends State<PlayPage> {
                   : drama.coverUrl,
               title: episode == null
                   ? drama.displayTitle
-                  : context.t('episodeNo').replaceFirst(
-                        '{episode}',
-                        '${episode.episodeNo > 0 ? episode.episodeNo : currentNo}',
-                      ),
+                  : context
+                        .t('episodeNo')
+                        .replaceFirst(
+                          '{episode}',
+                          '${episode.episodeNo > 0 ? episode.episodeNo : currentNo}',
+                        ),
               aspectRatio: 9 / 16,
               playing: isCurrent && _playing,
+              playbackSpeed: _speed,
               seekController: isCurrent ? _seekController : null,
               onSeekProgressChanged: isCurrent ? _handleSeekProgress : null,
               onEnded: isCurrent ? () => _playNextEpisode(provider) : null,
@@ -285,10 +302,9 @@ class _PlayPageState extends State<PlayPage> {
                   ),
                   Expanded(
                     child: Text(
-                      context.t('episodeNo').replaceFirst(
-                            '{episode}',
-                            '$currentNo',
-                          ),
+                      context
+                          .t('episodeNo')
+                          .replaceFirst('{episode}', '$currentNo'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -296,6 +312,10 @@ class _PlayPageState extends State<PlayPage> {
                         fontWeight: FontWeight.w900,
                       ),
                     ),
+                  ),
+                  _PlaybackSpeedButton(
+                    speed: _speed,
+                    onSpeed: (value) => setState(() => _speed = value),
                   ),
                 ],
               ),
@@ -578,11 +598,7 @@ class _PlayPageState extends State<PlayPage> {
       if (positionSeconds < ad.triggerSecond) {
         continue;
       }
-      _showPlaybackAd(
-        ad,
-        episodeKey: episodeKey,
-        placementKey: placementKey,
-      );
+      _showPlaybackAd(ad, episodeKey: episodeKey, placementKey: placementKey);
       return;
     }
   }
@@ -632,8 +648,7 @@ class _PlayPageState extends State<PlayPage> {
       final closeEnabled =
           _adCloseEnabled ||
           (forceSeconds != null && elapsedSeconds >= forceSeconds);
-      if (!activeAd.isVideo &&
-          elapsedSeconds >= activeAd.safeDisplaySeconds) {
+      if (!activeAd.isVideo && elapsedSeconds >= activeAd.safeDisplaySeconds) {
         _completePlaybackAd();
         return;
       }
@@ -806,10 +821,9 @@ class _PlayPageState extends State<PlayPage> {
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            context.t('completedEpisodeCount').replaceFirst(
-                                  '{total}',
-                                  '${episodes.length}',
-                                ),
+                            context
+                                .t('completedEpisodeCount')
+                                .replaceFirst('{total}', '${episodes.length}'),
                             style: const TextStyle(
                               color: Color(0xFF8B8B8B),
                               fontSize: 13,
@@ -920,6 +934,48 @@ class _PlayerText extends StatelessWidget {
   }
 }
 
+class _PlaybackSpeedButton extends StatelessWidget {
+  const _PlaybackSpeedButton({required this.speed, required this.onSpeed});
+
+  final double speed;
+  final ValueChanged<double> onSpeed;
+
+  @override
+  Widget build(BuildContext context) {
+    return PopupMenuButton<double>(
+      tooltip: context.t('speed'),
+      color: AppTheme.cardBg,
+      onSelected: onSpeed,
+      itemBuilder: (context) => [1.0, 1.5, 2.0]
+          .map(
+            (item) => PopupMenuItem<double>(
+              value: item,
+              child: Text(
+                '${item}x',
+                style: TextStyle(
+                  color: speed == item
+                      ? AppTheme.brandGold
+                      : AppTheme.textSecondary,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ),
+          )
+          .toList(),
+      child: Container(
+        width: 42,
+        height: 42,
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.12),
+          shape: BoxShape.circle,
+          border: Border.all(color: Colors.white12),
+        ),
+        child: const Icon(Icons.speed_rounded, color: Colors.white, size: 20),
+      ),
+    );
+  }
+}
+
 class _PlaybackAdOverlay extends StatelessWidget {
   const _PlaybackAdOverlay({
     required this.ad,
@@ -998,7 +1054,9 @@ class _PlaybackAdOverlay extends StatelessWidget {
                         border: Border.all(color: Colors.white24),
                       ),
                       child: Text(
-                        context.t('secondsToUnlock').replaceFirst(
+                        context
+                            .t('secondsToUnlock')
+                            .replaceFirst(
                               '{seconds}',
                               '${remainingSeconds.clamp(0, 999)}',
                             ),
@@ -1070,8 +1128,6 @@ class _PlaybackAdOverlay extends StatelessWidget {
     );
   }
 }
-
-
 
 class _SeriesEndedOverlay extends StatelessWidget {
   const _SeriesEndedOverlay();
@@ -1415,4 +1471,3 @@ class _EpisodeButton extends StatelessWidget {
     );
   }
 }
-

@@ -261,7 +261,7 @@ class _HeroHeader extends StatelessWidget {
                           onPressed: () =>
                               AppRoutes.toPlay(context, dramaId: drama.id),
                           icon: const Icon(Icons.play_arrow_rounded),
-                          label: const Text('Play Now'),
+                          label: Text(context.t('playNow')),
                         ),
                       ),
                     ),
@@ -416,10 +416,10 @@ class _EpisodeGrid extends StatelessWidget {
                           ),
                         ),
                       if (index == 0)
-                        const Positioned(
+                        Positioned(
                           top: -1,
                           right: -1,
-                          child: _MiniTag(text: 'Hot'),
+                          child: _MiniTag(text: context.t('hot')),
                         ),
                     ],
                   ),

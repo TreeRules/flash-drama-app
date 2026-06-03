@@ -478,10 +478,10 @@ class _DailyTasks extends StatelessWidget {
             borderRadius: BorderRadius.circular(14),
             border: Border.all(color: AppTheme.border),
           ),
-          child: const Text(
-            '\u6682\u65e0\u4efb\u52a1',
+          child: Text(
+            context.t('noTasks'),
             textAlign: TextAlign.center,
-            style: TextStyle(
+            style: const TextStyle(
               color: AppTheme.textSecondary,
               fontSize: 14,
               fontWeight: FontWeight.w800,

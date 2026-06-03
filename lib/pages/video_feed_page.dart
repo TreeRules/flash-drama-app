@@ -285,10 +285,15 @@ class _VideoFeedPageState extends State<VideoFeedPage> {
               return EmptyView(onRetry: () => provider.loadInitial());
             }
             if (_index >= 0 && _index < items.length) {
-              _ensurePlayable(items[_index]);
-              final nextIndex = _index + 1;
-              if (nextIndex < items.length) {
-                _ensurePlayable(items[nextIndex], recordHistory: false);
+              for (final offset in const [0, 1, 2, -1]) {
+                final preloadIndex = _index + offset;
+                if (preloadIndex < 0 || preloadIndex >= items.length) {
+                  continue;
+                }
+                _ensurePlayable(
+                  items[preloadIndex],
+                  recordHistory: offset == 0,
+                );
               }
             }
             return PageView.builder(
@@ -538,6 +543,8 @@ class _VideoFeedPageState extends State<VideoFeedPage> {
       dramaId: drama.id,
       episodeId: episodeId,
       episodeNo: episodeNo,
+      initialDrama: drama,
+      initialPlayUrl: _playUrls[drama.id] ?? '',
     );
     if (mounted && widget.active) {
       _restartFirstEpisode(drama);
@@ -824,9 +831,7 @@ class _VideoText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final subtitle = drama.summary.isNotEmpty
-        ? drama.summary
-        : context.t('videoSwipeHint');
+    final subtitle = drama.summary.trim();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -846,16 +851,18 @@ class _VideoText extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 8),
-        Text(
-          context
-              .t('episodeWithSubtitle')
-              .replaceFirst('{episode}', '$episodeNo')
-              .replaceFirst('{subtitle}', subtitle),
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(color: AppTheme.textSecondary, height: 1.35),
-        ),
+        if (subtitle.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text(
+            context
+                .t('episodeWithSubtitle')
+                .replaceFirst('{episode}', '$episodeNo')
+                .replaceFirst('{subtitle}', subtitle),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: AppTheme.textSecondary, height: 1.35),
+          ),
+        ],
       ],
     );
   }
