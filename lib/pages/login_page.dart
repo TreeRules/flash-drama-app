@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../core/app_routes.dart';
+import '../l10n/app_text.dart';
 import '../core/network/api_exception.dart';
 import '../providers/user_provider.dart';
 import 'forgot_password_page.dart';
@@ -69,7 +70,7 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   String _passwordMessage(String message) {
-    return '密码错误';
+    return context.t('passwordWrong');
   }
 
   Future<void> _login() async {
@@ -81,19 +82,19 @@ class _LoginPageState extends State<LoginPage> {
       _passwordErrorText = null;
     });
     if (email.isEmpty) {
-      setState(() => _emailErrorText = '请输入邮箱地址');
+      setState(() => _emailErrorText = context.t('emailRequired'));
       return;
     }
     if (password.isEmpty) {
-      setState(() => _passwordErrorText = '请输入密码');
+      setState(() => _passwordErrorText = context.t('passwordRequired'));
       return;
     }
     if (password.length < 6 || password.length > 64) {
-      setState(() => _passwordErrorText = '密码错误');
+      setState(() => _passwordErrorText = context.t('passwordWrong'));
       return;
     }
     if (!_isEmail(email)) {
-      setState(() => _emailErrorText = '请输入正确的邮箱地址');
+      setState(() => _emailErrorText = context.t('emailInvalid'));
       return;
     }
     setState(() => _submitting = true);
@@ -119,7 +120,9 @@ class _LoginPageState extends State<LoginPage> {
         } else if (message.contains('密码') || error.code == 401) {
           _passwordErrorText = _passwordMessage(message);
         } else {
-          _passwordErrorText = message.isEmpty ? '登录失败，请重试' : message;
+          _passwordErrorText = message.isEmpty
+              ? context.t('loginFailedRetry')
+              : message;
         }
       });
     } finally {
@@ -127,20 +130,6 @@ class _LoginPageState extends State<LoginPage> {
         setState(() => _submitting = false);
       }
     }
-  }
-
-  Future<void> _preview() async {
-    final email = _normalizeEmail(_emailController.text);
-    await context.read<UserProvider>().previewLogin(
-      account: email.isEmpty ? 'admin@flashdrama.com' : email,
-    );
-    ToastUtil.show('已进入模拟管理员模式');
-    if (!mounted) {
-      return;
-    }
-    Navigator.of(
-      context,
-    ).pushNamedAndRemoveUntil(AppRoutes.home, (route) => false);
   }
 
   @override
@@ -172,10 +161,10 @@ class _LoginPageState extends State<LoginPage> {
                 ),
               ),
               const SizedBox(height: 6),
-              const Text(
-                '短剧热爱者的闪燃入口',
+              Text(
+                context.t('authTagline'),
                 textAlign: TextAlign.center,
-                style: TextStyle(
+                style: const TextStyle(
                   color: Color(0xFFFFCFB9),
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
@@ -183,15 +172,15 @@ class _LoginPageState extends State<LoginPage> {
               ),
               const SizedBox(height: 30),
               _AuthPanel(
-                title: '邮箱登录',
+                title: context.t('emailLogin'),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _RedField(
                       controller: _emailController,
                       icon: Icons.mail_outline,
-                      label: '邮箱',
-                      hintText: '请输入邮箱地址',
+                      label: context.t('email'),
+                      hintText: context.t('emailRequired'),
                       keyboardType: TextInputType.emailAddress,
                       errorText: _emailErrorText,
                       onChanged: (_) => _clearFieldErrors(),
@@ -200,13 +189,15 @@ class _LoginPageState extends State<LoginPage> {
                     _RedField(
                       controller: _passwordController,
                       icon: Icons.lock_outline,
-                      label: '密码',
-                      hintText: '请输入密码',
+                      label: context.t('password'),
+                      hintText: context.t('passwordRequired'),
                       obscureText: _obscurePassword,
                       errorText: _passwordErrorText,
                       onChanged: (_) => _clearFieldErrors(),
                       suffix: IconButton(
-                        tooltip: _obscurePassword ? '显示密码' : '隐藏密码',
+                        tooltip: _obscurePassword
+                            ? context.t('showPassword')
+                            : context.t('hidePassword'),
                         onPressed: () => setState(
                           () => _obscurePassword = !_obscurePassword,
                         ),
@@ -219,7 +210,7 @@ class _LoginPageState extends State<LoginPage> {
                     ),
                     const SizedBox(height: 22),
                     _PrimaryButton(
-                      label: _submitting ? '登录中...' : '登录',
+                      label: _submitting ? context.t('loggingIn') : context.t('login'),
                       onPressed: _submitting ? null : _login,
                     ),
                     const SizedBox(height: 6),
@@ -241,7 +232,7 @@ class _LoginPageState extends State<LoginPage> {
                             }
                           },
                           style: _smallLinkStyle(),
-                          child: const Text('新用户注册'),
+                          child: Text(context.t('newUserRegister')),
                         ),
                         const Spacer(),
                         TextButton(
@@ -259,32 +250,25 @@ class _LoginPageState extends State<LoginPage> {
                               _emailController.text = resetEmail;
                               _passwordController.clear();
                               if (mounted) {
-                                ToastUtil.show('密码已重置，请重新登录');
+                                ToastUtil.show(
+                                  AppText.cached('passwordResetLoginAgain'),
+                                );
                               }
                             }
                           },
                           style: _smallLinkStyle(),
-                          child: const Text('忘记密码'),
+                          child: Text(context.t('forgotPassword')),
                         ),
                       ],
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 14),
-              TextButton(
-                onPressed: _preview,
-                style: TextButton.styleFrom(
-                  foregroundColor: const Color(0xFFF4C36A),
-                  textStyle: const TextStyle(fontWeight: FontWeight.w800),
-                ),
-                child: const Text('模拟管理员登录'),
-              ),
               const SizedBox(height: 12),
-              const Text(
-                '登录即代表同意用户服务协议与隐私条款，并开启闪燃会员权益映射服务。',
+              Text(
+                context.t('termsText'),
                 textAlign: TextAlign.center,
-                style: TextStyle(
+                style: const TextStyle(
                   color: Color(0xFFE6A8A3),
                   fontSize: 11,
                   height: 1.5,

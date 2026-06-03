@@ -18,6 +18,16 @@ void main() {
     expect(drama.playCount, 12000);
   });
 
+  test('DramaModel avoids generic short drama title', () {
+    final drama = DramaModel.fromJson({
+      'id': 8,
+      'title': '短剧',
+      'subtitle': '财神请归位',
+    });
+
+    expect(drama.displayTitle, '财神请归位');
+  });
+
   test('PlaybackAdApi reads wrapped backend lists', () {
     final ads = PlaybackAdApi.parsePlaybackAds({
       'records': [

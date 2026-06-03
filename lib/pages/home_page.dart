@@ -1,14 +1,16 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:pull_to_refresh/pull_to_refresh.dart';
 
 import '../core/app_routes.dart';
 import '../core/constants/app_theme.dart';
+import '../l10n/app_text.dart';
+import '../l10n/backend_text_localizer.dart';
 import '../models/drama_model.dart';
 import '../models/category_model.dart';
 import '../providers/category_provider.dart';
 import '../providers/drama_provider.dart';
-import '../utils/toast_util.dart';
+import '../providers/language_provider.dart';
 import '../widgets/drama_card.dart';
 import '../widgets/empty_view.dart';
 import '../widgets/loading_view.dart';
@@ -23,6 +25,8 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   final _refreshController = RefreshController();
   int? _selectedCategoryId;
+  String _selectedCategoryName = '';
+  bool _hotSelected = false;
 
   @override
   void initState() {
@@ -43,7 +47,11 @@ class _HomePageState extends State<HomePage> {
     try {
       final provider = context.read<DramaProvider>();
       await provider.loadHome();
-      await provider.refreshList(categoryId: _selectedCategoryId, keyword: '');
+      await provider.refreshList(
+        categoryId: _hotSelected ? null : _selectedCategoryId,
+        keyword: '',
+        hot: _hotSelected,
+      );
       _refreshController.refreshCompleted();
       _refreshController.resetNoData();
     } catch (_) {
@@ -73,28 +81,42 @@ class _HomePageState extends State<HomePage> {
           child: Consumer<DramaProvider>(
             builder: (context, provider, _) {
               final categoryProvider = context.watch<CategoryProvider>();
+              final language = context.watch<LanguageProvider>().current;
               final dramas = _homeDramas(provider);
+              final emptyView = _selectedCategoryId == null && !_hotSelected
+                  ? EmptyView(onRetry: _refresh)
+                  : const EmptyView(title: '该分类下暂无短剧');
               if (provider.loading && dramas.isEmpty) {
-                return const LoadingView(message: '正在读取首页短剧');
+                return LoadingView(message: AppText.of(language, 'loadingHome'));
               }
               return Column(
                 children: [
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+                    padding: const EdgeInsets.fromLTRB(16, 14, 4, 0),
                     child: Column(
                       children: [
                         const _HomeHeader(),
-                        const SizedBox(height: 18),
-                        _CategoryTabs(
-                          categories: categoryProvider.visibleCategories,
-                          selectedCategoryId: _selectedCategoryId,
-                          onSelected: (id, label) {
-                            setState(() => _selectedCategoryId = id);
-                            context.read<DramaProvider>().refreshList(
-                              categoryId: id,
-                              keyword: '',
-                            );
-                          },
+                        const SizedBox(height: 6),
+                        Padding(
+                          padding: const EdgeInsets.only(right: 12),
+                          child: _CategoryTabs(
+                            categories: categoryProvider.visibleCategories,
+                            selectedCategoryId: _selectedCategoryId,
+                            hotSelected: _hotSelected,
+                            onSelected: (id, name, hot) {
+                              setState(() {
+                                _selectedCategoryId = id;
+                                _selectedCategoryName = name;
+                                _hotSelected = hot;
+                              });
+                              context.read<DramaProvider>().refreshList(
+                                categoryId: hot ? null : id,
+                                keyword: '',
+                                hot: hot,
+                                showError: false,
+                              ).catchError((_) {});
+                            },
+                          ),
                         ),
                       ],
                     ),
@@ -105,48 +127,72 @@ class _HomePageState extends State<HomePage> {
                       enablePullUp: provider.hasMore && dramas.isNotEmpty,
                       onRefresh: _refresh,
                       onLoading: _loadMore,
-                      child: ListView(
-                        keyboardDismissBehavior:
-                            ScrollViewKeyboardDismissBehavior.onDrag,
-                        padding: const EdgeInsets.fromLTRB(16, 18, 16, 104),
-                        children: [
-                          if (dramas.isEmpty)
-                            EmptyView(onRetry: _refresh)
-                          else
-                            LayoutBuilder(
+                      child: dramas.isEmpty
+                          ? LayoutBuilder(
                               builder: (context, constraints) {
-                                const crossAxisSpacing = 10.0;
-                                const cardPadding = 5.0;
-                                final itemWidth =
-                                    (constraints.maxWidth - crossAxisSpacing) /
-                                    2;
-                                final coverWidth =
-                                    itemWidth - cardPadding * 2;
-                                final coverHeight = coverWidth * 4 / 3;
-                                final cardHeight = coverHeight + 48;
-                                return GridView.builder(
-                                  shrinkWrap: true,
+                                return SingleChildScrollView(
+                                  keyboardDismissBehavior:
+                                      ScrollViewKeyboardDismissBehavior.onDrag,
                                   physics:
-                                      const NeverScrollableScrollPhysics(),
-                                  itemCount: dramas.length,
-                                  gridDelegate:
-                                      SliverGridDelegateWithFixedCrossAxisCount(
-                                        crossAxisCount: 2,
-                                        crossAxisSpacing: crossAxisSpacing,
-                                        mainAxisSpacing: 12,
-                                        mainAxisExtent: cardHeight,
+                                      const AlwaysScrollableScrollPhysics(),
+                                  child: ConstrainedBox(
+                                    constraints: BoxConstraints(
+                                      minHeight: constraints.maxHeight,
+                                    ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(
+                                        bottom: 104,
                                       ),
-                                  itemBuilder: (context, index) => DramaCard(
-                                    drama: dramas[index],
-                                    playOnTap: true,
+                                      child: emptyView,
+                                    ),
                                   ),
                                 );
                               },
+                            )
+                          : ListView(
+                              keyboardDismissBehavior:
+                                  ScrollViewKeyboardDismissBehavior.onDrag,
+                              padding: const EdgeInsets.fromLTRB(
+                                16,
+                                18,
+                                16,
+                                104,
+                              ),
+                              children: [
+                                LayoutBuilder(
+                                  builder: (context, constraints) {
+                                    const crossAxisSpacing = 10.0;
+                                    const cardPadding = 5.0;
+                                    final itemWidth =
+                                        (constraints.maxWidth -
+                                            crossAxisSpacing) /
+                                        2;
+                                    final coverWidth =
+                                        itemWidth - cardPadding * 2;
+                                    final coverHeight = coverWidth * 4 / 3;
+                                    final cardHeight = coverHeight + 34;
+                                    return GridView.builder(
+                                      shrinkWrap: true,
+                                      physics:
+                                          const NeverScrollableScrollPhysics(),
+                                      itemCount: dramas.length,
+                                      gridDelegate:
+                                          SliverGridDelegateWithFixedCrossAxisCount(
+                                            crossAxisCount: 2,
+                                            crossAxisSpacing: crossAxisSpacing,
+                                            mainAxisSpacing: 12,
+                                            mainAxisExtent: cardHeight,
+                                          ),
+                                      itemBuilder: (context, index) =>
+                                          DramaCard(
+                                            drama: dramas[index],
+                                            playOnTap: true,
+                                          ),
+                                    );
+                                  },
+                                ),
+                              ],
                             ),
-                          const SizedBox(height: 26),
-                          const _RwaBanner(),
-                        ],
-                      ),
                     ),
                   ),
                 ],
@@ -159,19 +205,33 @@ class _HomePageState extends State<HomePage> {
   }
 
   List<DramaModel> _homeDramas(DramaProvider provider) {
-    if (provider.dramas.isNotEmpty) {
-      return provider.dramas;
+    if (_hotSelected) {
+      return provider.hot ? provider.dramas : const [];
     }
-    final list = [
-      ...provider.homeData.recommendList,
-      ...provider.homeData.hotList,
-      ...provider.homeData.latestList,
-    ];
+    final list = provider.dramas.isNotEmpty
+        ? provider.dramas
+        : [
+            ...provider.homeData.recommendList,
+            ...provider.homeData.hotList,
+            ...provider.homeData.latestList,
+          ];
     final deduped = <int, DramaModel>{};
     for (final drama in list) {
       deduped[drama.id] = drama;
     }
-    return deduped.values.toList();
+    final dramas = deduped.values.toList();
+    final selectedCategoryId = _selectedCategoryId;
+    if (selectedCategoryId == null) {
+      return dramas;
+    }
+    final selectedCategoryName = _selectedCategoryName.trim();
+    return dramas.where((drama) {
+      if (drama.categoryId == selectedCategoryId) {
+        return true;
+      }
+      return selectedCategoryName.isNotEmpty &&
+          drama.categoryName.trim() == selectedCategoryName;
+    }).toList();
   }
 }
 
@@ -204,16 +264,25 @@ class _HomeHeader extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 9),
-        const Text(
-          'FlashDrama',
-          style: TextStyle(
-            color: AppTheme.brandGold,
-            fontSize: 21,
-            fontWeight: FontWeight.w900,
+        Flexible(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: const Text(
+              'FlashDrama',
+              maxLines: 1,
+              style: TextStyle(
+                color: AppTheme.brandGold,
+                fontSize: 21,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
           ),
         ),
         const Spacer(),
-        _SearchButton(onTap: () => AppRoutes.push(context, AppRoutes.search)),
+        _SearchButton(
+          onTap: () => AppRoutes.push(context, AppRoutes.search),
+        ),
       ],
     );
   }
@@ -226,11 +295,13 @@ class _SearchButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final language = context.watch<LanguageProvider>().current;
     return IconButton(
-      tooltip: '搜索',
+      tooltip: AppText.of(language, 'search'),
       onPressed: onTap,
       padding: EdgeInsets.zero,
-      constraints: const BoxConstraints.tightFor(width: 38, height: 38),
+      alignment: Alignment.centerRight,
+      constraints: const BoxConstraints.tightFor(width: 24, height: 38),
       icon: const Icon(
         Icons.search_rounded,
         color: Colors.white,
@@ -244,12 +315,14 @@ class _CategoryTabs extends StatelessWidget {
   const _CategoryTabs({
     required this.categories,
     required this.selectedCategoryId,
+    required this.hotSelected,
     required this.onSelected,
   });
 
   final List<CategoryModel> categories;
   final int? selectedCategoryId;
-  final void Function(int? id, String label) onSelected;
+  final bool hotSelected;
+  final void Function(int? id, String label, bool hot) onSelected;
 
   @override
   Widget build(BuildContext context) {
@@ -258,20 +331,31 @@ class _CategoryTabs extends StatelessWidget {
         border: Border(bottom: BorderSide(color: AppTheme.border)),
       ),
       child: SizedBox(
-        height: 54,
+        height: 40,
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
-          itemCount: categories.length + 1,
-          separatorBuilder: (_, _) => const SizedBox(width: 18),
+          itemCount: categories.length + 2,
+          separatorBuilder: (_, _) => const SizedBox(width: 16),
           itemBuilder: (context, index) {
             final isAll = index == 0;
-            final id = isAll ? null : categories[index - 1].id;
-            final label = isAll ? '全部' : categories[index - 1].name;
-            final selected = selectedCategoryId == id;
+            final isHot = index == 1;
+            final category = isAll || isHot ? null : categories[index - 2];
+            final id = category?.id;
+            final language = context.watch<LanguageProvider>().current;
+            final label = isAll
+                ? AppText.of(language, 'all')
+                : isHot
+                ? '热播'
+                : BackendTextLocalizer.category(
+                    context,
+                    category!.name,
+                  );
+            final selected =
+                isHot ? hotSelected : !hotSelected && selectedCategoryId == id;
             return GestureDetector(
-              onTap: () => onSelected(id, label),
-              child: SizedBox(
-                width: isAll ? 42 : 48,
+              onTap: () => onSelected(id, category?.name ?? '', isHot),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   mainAxisAlignment: MainAxisAlignment.end,
@@ -279,7 +363,7 @@ class _CategoryTabs extends StatelessWidget {
                     Text(
                       label,
                       maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      overflow: TextOverflow.visible,
                       style: TextStyle(
                         color: selected
                             ? AppTheme.brandGold
@@ -288,7 +372,7 @@ class _CategoryTabs extends StatelessWidget {
                         fontWeight: FontWeight.w900,
                       ),
                     ),
-                    const SizedBox(height: 7),
+                    const SizedBox(height: 5),
                     AnimatedContainer(
                       duration: const Duration(milliseconds: 180),
                       width: selected ? 32 : 0,
@@ -313,76 +397,6 @@ class _CategoryTabs extends StatelessWidget {
               ),
             );
           },
-        ),
-      ),
-    );
-  }
-}
-
-class _RwaBanner extends StatelessWidget {
-  const _RwaBanner();
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: () => ToastUtil.show('进入分红与代币管理中心'),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: const Color(0xFF1F0B0B),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: AppTheme.brandRed.withValues(alpha: 0.24)),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'RWA 股权短剧生态 · 持币享分红',
-                    style: TextStyle(
-                      color: AppTheme.brandGold,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                  const SizedBox(height: 7),
-                  const Text(
-                    '持有 FlashCoins，自动映射白金 VIP 权益，季度分红进入内置钱包。',
-                    style: TextStyle(
-                      color: AppTheme.textSecondary,
-                      fontSize: 12,
-                      height: 1.4,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 7,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppTheme.brandGold,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Text(
-                      '领取季度分红',
-                      style: TextStyle(
-                        color: AppTheme.darkBg,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Icon(
-              Icons.account_balance_wallet,
-              color: AppTheme.brandGold.withValues(alpha: 0.35),
-              size: 74,
-            ),
-          ],
         ),
       ),
     );

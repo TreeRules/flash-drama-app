@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 
 import '../core/app_routes.dart';
 import '../core/constants/app_theme.dart';
+import '../l10n/app_text.dart';
 import '../models/user_model.dart';
 import '../providers/user_provider.dart';
 import '../utils/avatar_image_provider.dart';
@@ -31,7 +32,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
     super.initState();
     final user = context.read<UserProvider>().user;
     _nicknameController = TextEditingController(
-      text: user?.displayName == '未登录用户' ? '' : user?.displayName ?? '',
+      text: user == null ? '' : user.displayName,
     );
     _signatureController = TextEditingController(text: user?.signature ?? '');
     _avatarUrl = user?.avatarUrl ?? '';
@@ -48,7 +49,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
     final nickname = _nicknameController.text.trim();
     final signature = _signatureController.text.trim();
     if (nickname.isEmpty) {
-      ToastUtil.show('请输入昵称');
+      ToastUtil.show(AppText.cached('nicknameRequired'));
       return;
     }
     final userProvider = context.read<UserProvider>();
@@ -66,7 +67,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
     if (!mounted) {
       return;
     }
-    ToastUtil.show('资料已保存');
+    ToastUtil.show(AppText.cached('profileSaved'));
     AppRoutes.back(context);
   }
 
@@ -86,7 +87,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
         _avatarChanged = true;
       });
     } catch (_) {
-      ToastUtil.show('无法打开相册，请检查权限');
+      ToastUtil.show(AppText.cached('albumPermissionFailed'));
     }
   }
 
@@ -123,7 +124,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                 child: Row(
                   children: [
                     IconButton(
-                      tooltip: '返回',
+                      tooltip: context.t('back'),
                       onPressed: () => AppRoutes.back(context),
                       icon: const Icon(
                         Icons.arrow_back_ios_new_rounded,
@@ -131,11 +132,13 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                         size: 20,
                       ),
                     ),
-                    const Expanded(
+                    Expanded(
                       child: Center(
                         child: Text(
-                          '个人信息编辑',
-                          style: TextStyle(
+                          context.t('profileEdit'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
                             color: Colors.white,
                             fontSize: 18,
                             fontWeight: FontWeight.w900,
@@ -150,9 +153,11 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                         minimumSize: const Size(48, 40),
                         padding: EdgeInsets.zero,
                       ),
-                      child: const Text(
-                        '保存',
-                        style: TextStyle(fontWeight: FontWeight.w900),
+                      child: Text(
+                        context.t('save'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w900),
                       ),
                     ),
                   ],
@@ -184,31 +189,31 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                               _EditGroup(
                                 children: [
                                   _EditTextRow(
-                                    label: '昵称',
+                                    label: context.t('nickname'),
                                     controller: _nicknameController,
-                                    hintText: '请输入昵称',
+                                    hintText: context.t('nicknameHint'),
                                     maxLength: 10,
                                     maxLines: 1,
                                   ),
                                   _EditTextRow(
-                                    label: '签名',
+                                    label: context.t('signature'),
                                     controller: _signatureController,
-                                    hintText: '介绍一下自己吧',
+                                    hintText: context.t('signatureHint'),
                                     maxLength: 20,
                                     minLines: 1,
                                     maxLines: 3,
                                   ),
                                   _ReadonlyInfoRow(
-                                    label: '账号',
-                                    value: _accountText(user),
+                                    label: context.t('account'),
+                                    value: _accountText(context, user),
                                   ),
                                 ],
                               ),
                               const SizedBox(height: 22),
-                              const Text(
-                                '个人信息不用于个性化推荐，仅丰富主页内容',
+                              Text(
+                                context.t('profileNote'),
                                 textAlign: TextAlign.center,
-                                style: TextStyle(
+                                style: const TextStyle(
                                   color: AppTheme.textDim,
                                   fontSize: 12,
                                   height: 1.4,
@@ -238,9 +243,9 @@ String _fileExtension(String path) {
   return path.substring(dotIndex);
 }
 
-String _accountText(UserModel? user) {
+String _accountText(BuildContext context, UserModel? user) {
   if (user == null) {
-    return '未登录';
+    return context.t('notLoggedIn');
   }
   if (user.username.isNotEmpty) {
     return user.username;
@@ -251,7 +256,7 @@ String _accountText(UserModel? user) {
   if (user.emailMasked.isNotEmpty) {
     return user.emailMasked;
   }
-  return user.mobileMasked.isNotEmpty ? user.mobileMasked : '未绑定';
+  return user.mobileMasked.isNotEmpty ? user.mobileMasked : context.t('notBound');
 }
 
 class _AvatarEditor extends StatelessWidget {
@@ -262,7 +267,7 @@ class _AvatarEditor extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final avatarProvider = avatarImageProvider(avatarUrl);
+    final avatarProvider = avatarImageProvider(avatarUrl, cacheSize: 320);
     return ExcludeFocus(
       child: GestureDetector(
         onTap: onTap,
@@ -274,10 +279,8 @@ class _AvatarEditor extends StatelessWidget {
               height: 92,
               child: CircleAvatar(
                 backgroundColor: const Color(0xFF321015),
-                backgroundImage: avatarProvider,
-                child: avatarProvider == null
-                    ? const Icon(Icons.person, color: Colors.white, size: 44)
-                    : null,
+                foregroundImage: avatarProvider,
+                child: const Icon(Icons.person, color: Colors.white, size: 44),
               ),
             ),
             Positioned(

@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../core/constants/app_theme.dart';
+import '../l10n/app_text.dart';
 
 class EmptyView extends StatelessWidget {
   const EmptyView({
     super.key,
-    this.title = '暂无数据',
+    this.title = '',
     this.subtitle = '',
     this.onRetry,
   });
@@ -16,6 +17,7 @@ class EmptyView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final displayTitle = title.isEmpty ? context.t('noData') : title;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(28),
@@ -29,17 +31,32 @@ class EmptyView extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             Text(
-              '暂无数据',
+              displayTitle,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
               style: Theme.of(
                 context,
               ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
             ),
+            if (subtitle.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                subtitle,
+                textAlign: TextAlign.center,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: AppTheme.textSecondary,
+                ),
+              ),
+            ],
             if (onRetry != null) ...[
               const SizedBox(height: 14),
               FilledButton.icon(
                 onPressed: onRetry,
                 icon: const Icon(Icons.refresh),
-                label: const Text('刷新'),
+                label: Text(context.t('refresh')),
               ),
             ],
           ],

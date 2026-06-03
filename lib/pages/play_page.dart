@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../api/playback_ad_api.dart';
 import '../core/app_routes.dart';
 import '../core/constants/app_theme.dart';
+import '../l10n/app_text.dart';
 import '../models/episode_model.dart';
 import '../models/playback_ad_model.dart';
 import '../providers/favorite_provider.dart';
@@ -39,8 +40,6 @@ class PlayPage extends StatefulWidget {
 }
 
 class _PlayPageState extends State<PlayPage> {
-  static const int _requiredAdSeconds = 30;
-
   bool _playing = true;
   bool _seekDragLocked = false;
   bool _seriesEnded = false;
@@ -56,11 +55,14 @@ class _PlayPageState extends State<PlayPage> {
   int _watchSeconds = 0;
   bool _rewardShown = false;
   String? _loadedAdEpisodeKey;
-  final Set<String> _adUnlockedEpisodeKeys = {};
+  final Map<String, List<PlaybackAdModel>> _playbackAdsByEpisodeKey = {};
+  final Set<String> _playedAdPlacementKeys = {};
   final Map<String, int> _playUrlRetryCounts = {};
   PlaybackAdModel? _activeAd;
-  String? _activeAdEpisodeKey;
+  String? _activeAdPlacementKey;
   int _adRemainingSeconds = 0;
+  int _adElapsedSeconds = 0;
+  bool _adCloseEnabled = false;
 
   @override
   void dispose() {
@@ -117,18 +119,18 @@ class _PlayPageState extends State<PlayPage> {
         body: Consumer<PlayerProvider>(
           builder: (context, provider, _) {
             if (provider.loading && provider.drama == null) {
-              return const Scaffold(
-                appBar: AppTopBar(title: '播放'),
-                body: LoadingView(message: '正在读取播放信息'),
+              return Scaffold(
+                appBar: AppTopBar(title: context.t('play')),
+                body: LoadingView(message: context.t('loadingPlay')),
               );
             }
             final drama = provider.drama;
             if (drama == null) {
               return Scaffold(
-                appBar: const AppTopBar(title: '播放'),
+                appBar: AppTopBar(title: context.t('play')),
                 body: EmptyView(
-                  title: '未找到短剧',
-                  subtitle: '请检查跳转参数 dramaId 或详情接口返回数据',
+                  title: context.t('dramaNotFound'),
+                  subtitle: context.t('playMissingSubtitle'),
                   onRetry: () => context.read<PlayerProvider>().loadDrama(
                     dramaId: widget.args.dramaId,
                     episodeId: widget.args.episodeId,
@@ -161,7 +163,7 @@ class _PlayPageState extends State<PlayPage> {
             );
             return PageView.builder(
               controller: _episodePageController,
-              physics: _seekDragLocked
+              physics: _seekDragLocked || _activeAd != null
                   ? const NeverScrollableScrollPhysics()
                   : const PageScrollPhysics(),
               scrollDirection: Axis.vertical,
@@ -217,12 +219,18 @@ class _PlayPageState extends State<PlayPage> {
     final playUrl = isCurrent ? provider.currentPlayUrl : '';
     final playError = isCurrent ? provider.playError : null;
     final seeking = isCurrent && _seekDragLocked;
+    final adVisible = isCurrent && _activeAd != null;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: () => setState(() {
-        _seriesEnded = false;
-        _playing = !_playing;
-      }),
+      onTap: () {
+        if (adVisible) {
+          return;
+        }
+        setState(() {
+          _seriesEnded = false;
+          _playing = !_playing;
+        });
+      },
       child: Stack(
         children: [
           Positioned.fill(
@@ -231,7 +239,12 @@ class _PlayPageState extends State<PlayPage> {
               coverUrl: episode?.coverUrl.isNotEmpty == true
                   ? episode!.coverUrl
                   : drama.coverUrl,
-              title: episode?.displayTitle ?? drama.displayTitle,
+              title: episode == null
+                  ? drama.displayTitle
+                  : context.t('episodeNo').replaceFirst(
+                        '{episode}',
+                        '${episode.episodeNo > 0 ? episode.episodeNo : currentNo}',
+                      ),
               aspectRatio: 9 / 16,
               playing: isCurrent && _playing,
               seekController: isCurrent ? _seekController : null,
@@ -259,7 +272,7 @@ class _PlayPageState extends State<PlayPage> {
               ),
             ),
           ),
-          if (!seeking)
+          if (!seeking && !adVisible)
             Positioned(
               left: 12,
               right: 12,
@@ -272,7 +285,10 @@ class _PlayPageState extends State<PlayPage> {
                   ),
                   Expanded(
                     child: Text(
-                      '第$currentNo集',
+                      context.t('episodeNo').replaceFirst(
+                            '{episode}',
+                            '$currentNo',
+                          ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -320,16 +336,7 @@ class _PlayPageState extends State<PlayPage> {
                 ),
               ),
             ),
-          if (_activeAd != null && isCurrent)
-            Positioned.fill(
-              child: _PlaybackAdOverlay(
-                ad: _activeAd!,
-                remainingSeconds: _adRemainingSeconds,
-                onTap: () => _openActiveAd(_activeAd!),
-                onSubscribe: _openMemberCenterForAd,
-              ),
-            ),
-          if (!seeking)
+          if (!seeking && !adVisible)
             Positioned(
               right: 14,
               bottom: selectorBottom + 78,
@@ -341,7 +348,7 @@ class _PlayPageState extends State<PlayPage> {
                     context.read<FavoriteProvider>().toggle(drama),
               ),
             ),
-          if (!seeking)
+          if (!seeking && !adVisible)
             Positioned(
               left: 16,
               right: 88,
@@ -351,27 +358,40 @@ class _PlayPageState extends State<PlayPage> {
                 subtitle: drama.summary,
               ),
             ),
-          Positioned(
-            left: 10,
-            right: 10,
-            bottom: selectorBottom,
-            child: ValueListenableBuilder<PlayerSeekProgress>(
-              valueListenable: _seekProgressNotifier,
-              builder: (context, seekProgress, _) {
-                return _EpisodeSelectorBar(
-                  title: drama.displayTitle,
-                  currentNo: currentNo,
-                  total: total,
-                  seekProgress: isCurrent
-                      ? seekProgress
-                      : const PlayerSeekProgress.hidden(),
-                  seekController: isCurrent ? _seekController : null,
-                  onDragStateChanged: _setSeekDragLocked,
-                  onTap: () => _showEpisodeSheet(context, provider),
-                );
-              },
+          if (!adVisible)
+            Positioned(
+              left: 10,
+              right: 10,
+              bottom: selectorBottom,
+              child: ValueListenableBuilder<PlayerSeekProgress>(
+                valueListenable: _seekProgressNotifier,
+                builder: (context, seekProgress, _) {
+                  return _EpisodeSelectorBar(
+                    title: drama.displayTitle,
+                    currentNo: currentNo,
+                    total: total,
+                    seekProgress: isCurrent
+                        ? seekProgress
+                        : const PlayerSeekProgress.hidden(),
+                    seekController: isCurrent ? _seekController : null,
+                    onDragStateChanged: _setSeekDragLocked,
+                    onTap: () => _showEpisodeSheet(context, provider),
+                  );
+                },
+              ),
             ),
-          ),
+          if (adVisible)
+            Positioned.fill(
+              child: _PlaybackAdOverlay(
+                ad: _activeAd!,
+                remainingSeconds: _adRemainingSeconds,
+                closeEnabled: _adCloseEnabled,
+                onTap: () => _openActiveAd(_activeAd!),
+                onClose: _completePlaybackAd,
+                onEnded: _completePlaybackAd,
+                onSubscribe: _openMemberCenterForAd,
+              ),
+            ),
         ],
       ),
     );
@@ -461,12 +481,31 @@ class _PlayPageState extends State<PlayPage> {
       return;
     }
     _adTimer?.cancel();
+    if (_isMemberAdFree()) {
+      if (mounted) {
+        setState(() {
+          _loadedAdEpisodeKey = key;
+          _playbackAdsByEpisodeKey[key] = const [];
+          _activeAd = null;
+          _activeAdPlacementKey = null;
+          _adRemainingSeconds = 0;
+          _adElapsedSeconds = 0;
+          _adCloseEnabled = false;
+        });
+      } else {
+        _loadedAdEpisodeKey = key;
+        _playbackAdsByEpisodeKey[key] = const [];
+      }
+      return;
+    }
     if (mounted) {
       setState(() {
         _loadedAdEpisodeKey = key;
         _activeAd = null;
-        _activeAdEpisodeKey = null;
+        _activeAdPlacementKey = null;
         _adRemainingSeconds = 0;
+        _adElapsedSeconds = 0;
+        _adCloseEnabled = false;
       });
     } else {
       _loadedAdEpisodeKey = key;
@@ -486,11 +525,11 @@ class _PlayPageState extends State<PlayPage> {
       if (!mounted || _loadedAdEpisodeKey != key) {
         return;
       }
-      if (ads.isNotEmpty &&
-          !_isMemberAdFree() &&
-          !_adUnlockedEpisodeKeys.contains(key)) {
-        _showPlaybackAd(ads.first, episodeKey: key);
-      }
+      _playbackAdsByEpisodeKey[key] = ads;
+      _maybeShowPlaybackAdAt(
+        episodeKey: key,
+        position: _seekProgressNotifier.value.position,
+      );
     } catch (_) {
       // 广告接口失败不影响正片播放。
     }
@@ -498,30 +537,113 @@ class _PlayPageState extends State<PlayPage> {
 
   void _handleSeekProgress(PlayerSeekProgress progress) {
     _seekProgressNotifier.value = progress;
+    if (progress.dragging) {
+      return;
+    }
+    final provider = context.read<PlayerProvider>();
+    final episodeKey = _currentEpisodeKey(provider);
+    if (episodeKey == null) {
+      return;
+    }
+    _maybeShowPlaybackAdAt(episodeKey: episodeKey, position: progress.position);
   }
 
   bool _isMemberAdFree() {
     return context.read<UserProvider>().user?.memberActive == true;
   }
 
-  void _showPlaybackAd(PlaybackAdModel ad, {required String episodeKey}) {
+  String? _currentEpisodeKey(PlayerProvider provider) {
+    final dramaId = provider.drama?.id ?? 0;
+    final episodeId = provider.currentEpisode?.id ?? 0;
+    if (dramaId <= 0 || episodeId <= 0) {
+      return null;
+    }
+    return '$dramaId:$episodeId';
+  }
+
+  void _maybeShowPlaybackAdAt({
+    required String episodeKey,
+    required Duration position,
+  }) {
+    if (!mounted || _activeAd != null || _isMemberAdFree()) {
+      return;
+    }
+    final positionSeconds = position.inSeconds;
+    final ads = _playbackAdsByEpisodeKey[episodeKey] ?? const [];
+    for (final ad in ads) {
+      final placementKey = _adPlacementKey(episodeKey, ad);
+      if (_playedAdPlacementKeys.contains(placementKey)) {
+        continue;
+      }
+      if (positionSeconds < ad.triggerSecond) {
+        continue;
+      }
+      _showPlaybackAd(
+        ad,
+        episodeKey: episodeKey,
+        placementKey: placementKey,
+      );
+      return;
+    }
+  }
+
+  String _adPlacementKey(String episodeKey, PlaybackAdModel ad) {
+    if (ad.placementId > 0) {
+      return '$episodeKey:placement:${ad.placementId}';
+    }
+    if (ad.id > 0) {
+      return '$episodeKey:ad:${ad.id}';
+    }
+    return '$episodeKey:media:${ad.mediaUrl}';
+  }
+
+  void _showPlaybackAd(
+    PlaybackAdModel ad, {
+    required String episodeKey,
+    required String placementKey,
+  }) {
     _adTimer?.cancel();
+    final forcePlaySeconds = ad.forcePlaySeconds;
     setState(() {
-      _activeAdEpisodeKey = episodeKey;
+      _activeAdPlacementKey = placementKey;
       _playing = false;
       _activeAd = ad;
-      _adRemainingSeconds = _requiredAdSeconds;
+      _adElapsedSeconds = 0;
+      _adCloseEnabled = forcePlaySeconds != null && forcePlaySeconds <= 0;
+      _adRemainingSeconds = forcePlaySeconds == null
+          ? 0
+          : forcePlaySeconds.clamp(0, 999);
     });
+    if (ad.isVideo && forcePlaySeconds == null) {
+      return;
+    }
     _adTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) {
         timer.cancel();
         return;
       }
-      if (_adRemainingSeconds <= 1) {
+      final activeAd = _activeAd;
+      if (activeAd == null) {
+        timer.cancel();
+        return;
+      }
+      final elapsedSeconds = _adElapsedSeconds + 1;
+      final forceSeconds = activeAd.forcePlaySeconds;
+      final closeEnabled =
+          _adCloseEnabled ||
+          (forceSeconds != null && elapsedSeconds >= forceSeconds);
+      if (!activeAd.isVideo &&
+          elapsedSeconds >= activeAd.safeDisplaySeconds) {
         _completePlaybackAd();
         return;
       }
-      setState(() => _adRemainingSeconds--);
+      setState(() {
+        _adElapsedSeconds = elapsedSeconds;
+        _adCloseEnabled = closeEnabled;
+        _adRemainingSeconds = forceSeconds == null
+            ? 0
+            : (forceSeconds - elapsedSeconds).clamp(0, 999);
+      });
     });
   }
 
@@ -532,13 +654,15 @@ class _PlayPageState extends State<PlayPage> {
       return;
     }
     setState(() {
-      final episodeKey = _activeAdEpisodeKey;
-      if (episodeKey != null) {
-        _adUnlockedEpisodeKeys.add(episodeKey);
+      final placementKey = _activeAdPlacementKey;
+      if (placementKey != null) {
+        _playedAdPlacementKeys.add(placementKey);
       }
       _activeAd = null;
-      _activeAdEpisodeKey = null;
+      _activeAdPlacementKey = null;
       _adRemainingSeconds = 0;
+      _adElapsedSeconds = 0;
+      _adCloseEnabled = false;
       _playing = true;
     });
   }
@@ -669,7 +793,9 @@ class _PlayPageState extends State<PlayPage> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            drama?.displayTitle ?? '选集',
+                            drama == null
+                                ? context.t('episodeSelection')
+                                : drama.displayTitle,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
@@ -680,7 +806,10 @@ class _PlayPageState extends State<PlayPage> {
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            '已完结 共${episodes.length}集',
+                            context.t('completedEpisodeCount').replaceFirst(
+                                  '{total}',
+                                  '${episodes.length}',
+                                ),
                             style: const TextStyle(
                               color: Color(0xFF8B8B8B),
                               fontSize: 13,
@@ -694,9 +823,9 @@ class _PlayPageState extends State<PlayPage> {
                   ],
                 ),
                 const SizedBox(height: 16),
-                const Text(
-                  '选集',
-                  style: TextStyle(
+                Text(
+                  context.t('episodeSelection'),
+                  style: const TextStyle(
                     color: Color(0xFF111827),
                     fontSize: 16,
                     fontWeight: FontWeight.w900,
@@ -704,9 +833,9 @@ class _PlayPageState extends State<PlayPage> {
                 ),
                 const SizedBox(height: 10),
                 if (episodes.isEmpty)
-                  const EmptyView(
-                    title: '暂无剧集',
-                    subtitle: '后端返回 episodes 后会显示选集',
+                  EmptyView(
+                    title: context.t('noEpisodes'),
+                    subtitle: context.t('episodesEmptySubtitle'),
                   )
                 else
                   GridView.builder(
@@ -775,22 +904,6 @@ class _PlayerText extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-              decoration: BoxDecoration(
-                color: AppTheme.brandGold.withValues(alpha: 0.2),
-                borderRadius: BorderRadius.circular(5),
-              ),
-              child: const Text(
-                'Watch to Earn',
-                style: TextStyle(
-                  color: AppTheme.brandGold,
-                  fontSize: 9,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-            ),
           ],
         ),
         if (subtitle.isNotEmpty) ...[
@@ -811,13 +924,19 @@ class _PlaybackAdOverlay extends StatelessWidget {
   const _PlaybackAdOverlay({
     required this.ad,
     required this.remainingSeconds,
+    required this.closeEnabled,
     required this.onTap,
+    required this.onClose,
+    required this.onEnded,
     required this.onSubscribe,
   });
 
   final PlaybackAdModel ad;
   final int remainingSeconds;
+  final bool closeEnabled;
   final VoidCallback onTap;
+  final VoidCallback onClose;
+  final VoidCallback onEnded;
   final VoidCallback onSubscribe;
 
   @override
@@ -845,9 +964,9 @@ class _PlaybackAdOverlay extends StatelessWidget {
                         color: AppTheme.brandGold.withValues(alpha: 0.42),
                       ),
                     ),
-                    child: const Text(
-                      '广告解锁',
-                      style: TextStyle(
+                    child: Text(
+                      context.t('adUnlock'),
+                      style: const TextStyle(
                         color: AppTheme.brandGold,
                         fontSize: 13,
                         fontWeight: FontWeight.w900,
@@ -855,25 +974,41 @@ class _PlaybackAdOverlay extends StatelessWidget {
                     ),
                   ),
                   const Spacer(),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.10),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: Colors.white24),
-                    ),
-                    child: Text(
-                      '${remainingSeconds.clamp(0, 999)} 秒后解锁',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w900,
+                  if (ad.forcePlaySeconds != null && closeEnabled)
+                    IconButton(
+                      onPressed: onClose,
+                      icon: const Icon(Icons.close, color: Colors.white),
+                      style: IconButton.styleFrom(
+                        backgroundColor: Colors.white.withValues(alpha: 0.10),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          side: const BorderSide(color: Colors.white24),
+                        ),
+                      ),
+                    )
+                  else if (ad.forcePlaySeconds != null)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.10),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: Colors.white24),
+                      ),
+                      child: Text(
+                        context.t('secondsToUnlock').replaceFirst(
+                              '{seconds}',
+                              '${remainingSeconds.clamp(0, 999)}',
+                            ),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w900,
+                        ),
                       ),
                     ),
-                  ),
                 ],
               ),
               const SizedBox(height: 14),
@@ -890,6 +1025,8 @@ class _PlaybackAdOverlay extends StatelessWidget {
                               title: ad.displayTitle,
                               aspectRatio: 9 / 16,
                               playing: true,
+                              onEnded: onEnded,
+                              onError: (_) => onEnded(),
                             )
                           : NetworkImageView(
                               url: ad.mediaUrl,
@@ -901,66 +1038,30 @@ class _PlaybackAdOverlay extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 14),
-              Text(
-                ad.displayTitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                '看完广告后自动解锁本集',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: AppTheme.textSecondary,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  if (hasJump) ...[
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: onTap,
-                        icon: const Icon(Icons.open_in_new, size: 18),
-                        label: const Text('查看广告'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.white,
-                          side: const BorderSide(color: Colors.white30),
-                          minimumSize: const Size(0, 44),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                        ),
-                      ),
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minWidth: 180,
+                    maxWidth: 220,
+                  ),
+                  child: FilledButton.icon(
+                    onPressed: onSubscribe,
+                    icon: const Icon(Icons.workspace_premium, size: 18),
+                    label: Text(
+                      context.t('memberAdFree'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(width: 10),
-                  ],
-                  Expanded(
-                    child: FilledButton.icon(
-                      onPressed: onSubscribe,
-                      icon: const Icon(Icons.workspace_premium, size: 18),
-                      label: const Text('开通会员免广告'),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: AppTheme.brandGold,
-                        foregroundColor: AppTheme.darkBg,
-                        minimumSize: const Size(0, 44),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppTheme.brandGold,
+                      foregroundColor: AppTheme.darkBg,
+                      minimumSize: const Size(0, 44),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
                       ),
                     ),
                   ),
-                ],
+                ),
               ),
             ],
           ),
@@ -1007,9 +1108,9 @@ class _SeriesEndedOverlay extends StatelessWidget {
             borderRadius: BorderRadius.circular(20),
             border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
           ),
-          child: const Text(
-            '当前剧集已播放完毕',
-            style: TextStyle(
+          child: Text(
+            context.t('episodeFinished'),
+            style: const TextStyle(
               color: Colors.white,
               fontSize: 14,
               fontWeight: FontWeight.w900,
@@ -1063,9 +1164,9 @@ class _SeriesEndedTip extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
       ),
-      child: const Text(
-        '当前剧集已播放完毕',
-        style: TextStyle(
+      child: Text(
+        context.t('episodeFinished'),
+        style: const TextStyle(
           color: Colors.white,
           fontSize: 14,
           fontWeight: FontWeight.w900,
@@ -1095,13 +1196,13 @@ class _PlayerActionRail extends StatelessWidget {
       children: [
         _PlayerActionButton(
           icon: liked ? Icons.favorite : Icons.favorite_border,
-          label: '点赞',
+          label: context.t('like'),
           active: liked,
           onTap: onLike,
         ),
         _PlayerActionButton(
           icon: favorited ? Icons.star : Icons.star_border,
-          label: '收藏',
+          label: context.t('favorite'),
           active: favorited,
           onTap: onFavorite,
         ),
@@ -1203,7 +1304,11 @@ class _EpisodeSelectorBar extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      '$title  第$currentNo集 / 全$total集',
+                      context
+                          .t('playTitleProgress')
+                          .replaceFirst('{title}', title)
+                          .replaceFirst('{episode}', '$currentNo')
+                          .replaceFirst('{total}', '$total'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -1262,10 +1367,10 @@ class _GoldRewardBanner extends StatelessWidget {
               ),
             ],
           ),
-          child: const Text(
-            '恭喜获得 10 贡献值！可兑换闪燃币',
+          child: Text(
+            context.t('goldReward'),
             textAlign: TextAlign.center,
-            style: TextStyle(
+            style: const TextStyle(
               color: Color(0xFF4B2B05),
               fontSize: 15,
               fontWeight: FontWeight.w900,
@@ -1310,3 +1415,4 @@ class _EpisodeButton extends StatelessWidget {
     );
   }
 }
+

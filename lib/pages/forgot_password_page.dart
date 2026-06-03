@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../api/auth_api.dart';
 import '../core/network/api_exception.dart';
+import '../l10n/app_text.dart';
 import '../utils/toast_util.dart';
 
 class ForgotPasswordPage extends StatefulWidget {
@@ -75,16 +76,16 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
     final email = _normalizeEmail(_emailController.text);
     _syncEmailField(email);
     if (email.isEmpty) {
-      ToastUtil.show('请输入邮箱地址');
+      ToastUtil.show(AppText.cached('emailRequired'));
       return;
     }
     if (!_isEmail(email)) {
-      ToastUtil.show('请输入正确的邮箱地址');
+      ToastUtil.show(AppText.cached('emailInvalid'));
       return;
     }
     try {
       await AuthApi.sendEmailPasswordResetCode(email: email, showError: false);
-      ToastUtil.show('验证码已发送到邮箱');
+      ToastUtil.show(AppText.cached('codeSent'));
       _timer?.cancel();
       setState(() => _countdown = 60);
       _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
@@ -102,14 +103,14 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
 
   String _passwordResetCodeErrorText(ApiException error) {
     if (error.code == 404 || error.code == 405) {
-      return '后端未接入重置密码验证码接口';
+      return AppText.cached('resetCodeBackendMissing');
     }
     final message = error.message.trim();
     if (message.isEmpty) {
-      return '验证码邮件发送失败，请检查后端邮件配置';
+      return AppText.cached('resetCodeSendFailed');
     }
     if (message.contains('发送失败')) {
-      return '$message，请检查后端重置密码邮件配置';
+      return '$message${AppText.cached('resetCodeConfigSuffix')}';
     }
     return message;
   }
@@ -122,27 +123,27 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
     final confirmPassword = _confirmPasswordController.text;
 
     if (email.isEmpty) {
-      ToastUtil.show('请输入邮箱地址');
+      ToastUtil.show(AppText.cached('emailRequired'));
       return;
     }
     if (!_isEmail(email)) {
-      ToastUtil.show('请输入正确的邮箱地址');
+      ToastUtil.show(AppText.cached('emailInvalid'));
       return;
     }
     if (code.isEmpty) {
-      ToastUtil.show('请输入验证码');
+      ToastUtil.show(AppText.cached('enterCode'));
       return;
     }
     if (password.isEmpty || confirmPassword.isEmpty) {
-      ToastUtil.show('请输入新密码并二次确认');
+      ToastUtil.show(AppText.cached('enterNewPasswordConfirm'));
       return;
     }
     if (password.length < 8) {
-      ToastUtil.show('密码至少需要 8 位');
+      ToastUtil.show(AppText.cached('passwordMin8'));
       return;
     }
     if (password != confirmPassword) {
-      ToastUtil.show('两次输入的密码不一致');
+      ToastUtil.show(AppText.cached('passwordMismatch'));
       return;
     }
 
@@ -178,7 +179,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
       child: Scaffold(
         backgroundColor: const Color(0xFF260108),
         appBar: AppBar(
-          title: const Text('忘记密码'),
+          title: Text(context.t('forgotPassword')),
           backgroundColor: const Color(0xFF4A0712),
           foregroundColor: Colors.white,
           elevation: 0,
@@ -209,9 +210,9 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const Text(
-                        '重置\n登录密码',
-                        style: TextStyle(
+                      Text(
+                        context.t('resetLoginPassword'),
+                        style: const TextStyle(
                           color: Color(0xFFFFE6D1),
                           fontSize: 34,
                           height: 1.35,
@@ -223,14 +224,14 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                       _ResetField(
                         controller: _emailController,
                         icon: Icons.mail_outline,
-                        hintText: '请输入邮箱地址',
+                        hintText: context.t('emailRequired'),
                         keyboardType: TextInputType.emailAddress,
                       ),
                       const SizedBox(height: 20),
                       _ResetField(
                         controller: _codeController,
                         icon: Icons.verified_user_outlined,
-                        hintText: '请输入验证码',
+                        hintText: context.t('enterCode'),
                         keyboardType: TextInputType.number,
                         suffix: TextButton(
                           onPressed: _countdown > 0 ? null : _sendCode,
@@ -244,7 +245,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                             ),
                           ),
                           child: Text(
-                            _countdown > 0 ? '${_countdown}s' : '获取验证码',
+                            _countdown > 0 ? '${_countdown}s' : context.t('getCode'),
                           ),
                         ),
                       ),
@@ -252,10 +253,12 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                       _ResetField(
                         controller: _passwordController,
                         icon: Icons.lock_outline,
-                        hintText: '请输入新密码（至少 8 位）',
+                        hintText: context.t('newPasswordHint8'),
                         obscureText: _obscurePassword,
                         suffix: IconButton(
-                          tooltip: _obscurePassword ? '显示密码' : '隐藏密码',
+                          tooltip: _obscurePassword
+                              ? context.t('showPassword')
+                              : context.t('hidePassword'),
                           onPressed: () => setState(
                             () => _obscurePassword = !_obscurePassword,
                           ),
@@ -270,10 +273,12 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                       _ResetField(
                         controller: _confirmPasswordController,
                         icon: Icons.lock_reset_outlined,
-                        hintText: '请再次输入新密码',
+                        hintText: context.t('enterConfirmNewPassword'),
                         obscureText: _obscureConfirmPassword,
                         suffix: IconButton(
-                          tooltip: _obscureConfirmPassword ? '显示密码' : '隐藏密码',
+                          tooltip: _obscureConfirmPassword
+                              ? context.t('showPassword')
+                              : context.t('hidePassword'),
                           onPressed: () => setState(
                             () => _obscureConfirmPassword =
                                 !_obscureConfirmPassword,
@@ -321,7 +326,11 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                                 ),
                               ),
                               onPressed: _saving ? null : _save,
-                              child: Text(_saving ? '保存中...' : '保存'),
+                              child: Text(
+                                _saving
+                                    ? context.t('saving')
+                                    : context.t('save'),
+                              ),
                             ),
                           ),
                         ),

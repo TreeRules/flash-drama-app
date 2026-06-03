@@ -6,6 +6,7 @@ import 'package:video_player/video_player.dart';
 
 import '../core/constants/app_constants.dart';
 import '../core/constants/app_theme.dart';
+import '../l10n/app_text.dart';
 import 'network_image_view.dart';
 
 class PlayerLayout extends StatefulWidget {
@@ -544,7 +545,12 @@ class _PlayerLayoutState extends State<PlayerLayout> {
               ),
               const SizedBox(height: 8),
               Text(
-                widget.playUrl.isEmpty ? '播放地址待后端返回' : '视频初始化失败',
+                widget.playUrl.isEmpty
+                    ? context.t('videoUrlPending')
+                    : context.t('videoInitFailed'),
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: Colors.white,
                   fontWeight: FontWeight.w700,

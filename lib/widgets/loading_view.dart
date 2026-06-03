@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../core/constants/app_theme.dart';
+import '../l10n/app_text.dart';
 
 class LoadingView extends StatelessWidget {
-  const LoadingView({super.key, this.message = '加载中'});
+  const LoadingView({super.key, this.message = ''});
 
   final String message;
 
@@ -23,7 +24,10 @@ class LoadingView extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           Text(
-            message,
+            message.isEmpty ? context.t('loading') : message,
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: Theme.of(
               context,
             ).textTheme.bodyMedium?.copyWith(color: AppTheme.textSecondary),

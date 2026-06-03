@@ -3,9 +3,10 @@ import 'package:provider/provider.dart';
 
 import '../core/app_routes.dart';
 import '../core/constants/app_theme.dart';
+import '../l10n/app_text.dart';
+import '../l10n/backend_text_localizer.dart';
 import '../models/drama_model.dart';
 import '../providers/category_provider.dart';
-import '../utils/data_converter.dart';
 import '../utils/toast_util.dart';
 import 'network_image_view.dart';
 
@@ -24,6 +25,7 @@ class DramaCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final categoryText = _categoryText(context, drama.categoryId);
+    final titleText = drama.displayTitle;
 
     return InkWell(
       borderRadius: BorderRadius.circular(16),
@@ -74,16 +76,10 @@ class DramaCard extends StatelessWidget {
                     ),
                     Positioned(
                       left: 8,
-                      right: 8,
                       top: 8,
-                      child: Row(
-                        children: [
-                          if (categoryText.isNotEmpty)
-                            _CornerLabel(text: categoryText),
-                          const Spacer(),
-                          _RatingLabel(score: drama.score),
-                        ],
-                      ),
+                      child: categoryText.isEmpty
+                          ? const SizedBox.shrink()
+                          : _CornerLabel(text: categoryText),
                     ),
                   ],
                 ),
@@ -91,40 +87,23 @@ class DramaCard extends StatelessWidget {
             ),
             const SizedBox(height: 2),
             SizedBox(
-              height: 18,
-              child: Text(
-                drama.displayTitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  color: Colors.white,
-                  fontSize: 13,
-                  height: 1.0,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-            ),
-            SizedBox(
-              height: 18,
-              child: Row(
-                children: [
-                  _AccessLabel(text: _accessText(drama)),
-                  const Spacer(),
-                  const Icon(
-                    Icons.local_fire_department,
-                    color: AppTheme.brandGold,
-                    size: 13,
-                  ),
-                  const SizedBox(width: 3),
-                  Text(
-                    _playText(drama),
-                    style: const TextStyle(
-                      color: AppTheme.textSecondary,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
+              height: 20,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    titleText,
+                    maxLines: 1,
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      color: Colors.white,
+                      fontSize: 13,
+                      height: 1.0,
+                      fontWeight: FontWeight.w900,
                     ),
                   ),
-                ],
+                ),
               ),
             ),
           ],
@@ -158,30 +137,37 @@ class DramaCard extends StatelessWidget {
               ),
               ListTile(
                 leading: const Icon(Icons.star, color: AppTheme.brandGold),
-                title: const Text(
-                  '加入收藏',
-                  style: TextStyle(
+                title: Text(
+                  context.t('addFavorite'),
+                  style: const TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.w900,
                   ),
                 ),
                 onTap: () {
                   Navigator.pop(sheetContext);
-                  ToastUtil.show('已加入收藏：${drama.displayTitle}');
+                  ToastUtil.show(
+                    AppText.cached(
+                      'favoriteAdded',
+                    ).replaceFirst(
+                      '{title}',
+                      BackendTextLocalizer.cachedTitle(drama.displayTitle),
+                    ),
+                  );
                 },
               ),
               ListTile(
                 leading: const Icon(Icons.share_outlined, color: Colors.white),
-                title: const Text(
-                  '分享',
-                  style: TextStyle(
+                title: Text(
+                  context.t('share'),
+                  style: const TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.w900,
                   ),
                 ),
                 onTap: () {
                   Navigator.pop(sheetContext);
-                  ToastUtil.show('分享海报已生成');
+                  ToastUtil.show(AppText.cached('posterShared'));
                 },
               ),
             ],
@@ -193,55 +179,11 @@ class DramaCard extends StatelessWidget {
 
   String _categoryText(BuildContext context, int categoryId) {
     if (drama.categoryName.isNotEmpty) {
-      return drama.categoryName;
+      return BackendTextLocalizer.category(context, drama.categoryName);
     }
-    return context.watch<CategoryProvider>().categoryNameOf(categoryId);
-  }
-
-  String _accessText(DramaModel drama) {
-    if (drama.supportMember == 1 || drama.defaultEpisodeCoin > 0) {
-      return '会员';
-    }
-    return '免费';
-  }
-
-  String _playText(DramaModel drama) {
-    final count = drama.playCount > 0
-        ? drama.playCount
-        : (drama.heatScore > 0 ? drama.heatScore : 98000);
-    return DataConverter.countText(count);
-  }
-}
-
-class _AccessLabel extends StatelessWidget {
-  const _AccessLabel({required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final isMember = text == '会员';
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: isMember
-            ? AppTheme.brandGold.withValues(alpha: 0.16)
-            : Colors.white.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(5),
-        border: Border.all(
-          color: isMember
-              ? AppTheme.brandGold.withValues(alpha: 0.42)
-              : Colors.white.withValues(alpha: 0.32),
-        ),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(
-          color: isMember ? AppTheme.brandGold : Colors.white,
-          fontSize: 9,
-          fontWeight: FontWeight.w900,
-        ),
-      ),
+    return BackendTextLocalizer.category(
+      context,
+      context.watch<CategoryProvider>().categoryNameOf(categoryId),
     );
   }
 }
@@ -261,42 +203,13 @@ class _CornerLabel extends StatelessWidget {
       ),
       child: Text(
         text,
+        maxLines: 1,
+        overflow: TextOverflow.visible,
         style: const TextStyle(
           color: Colors.white,
           fontSize: 9,
           fontWeight: FontWeight.w900,
         ),
-      ),
-    );
-  }
-}
-
-class _RatingLabel extends StatelessWidget {
-  const _RatingLabel({required this.score});
-
-  final double score;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.62),
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.star, color: AppTheme.brandGold, size: 10),
-          const SizedBox(width: 2),
-          Text(
-            score > 0 ? score.toStringAsFixed(1) : '9.8',
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 9,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-        ],
       ),
     );
   }

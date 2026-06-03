@@ -1,18 +1,19 @@
 import 'package:flutter/material.dart';
 
 import '../core/constants/app_theme.dart';
+import '../l10n/app_text.dart';
 
 class DramaSearchBar extends StatefulWidget {
   const DramaSearchBar({
     super.key,
     required this.onSubmitted,
-    this.hintText = '搜索短剧、演员、剧情',
+    this.hintText,
     this.onTap,
     this.readOnly = false,
   });
 
   final ValueChanged<String> onSubmitted;
-  final String hintText;
+  final String? hintText;
   final VoidCallback? onTap;
   final bool readOnly;
 
@@ -58,7 +59,7 @@ class _DramaSearchBarState extends State<DramaSearchBar> {
               textInputAction: TextInputAction.search,
               onSubmitted: widget.onSubmitted,
               decoration: InputDecoration(
-                hintText: widget.hintText,
+                hintText: widget.hintText ?? context.t('searchHint'),
                 border: InputBorder.none,
                 enabledBorder: InputBorder.none,
                 focusedBorder: InputBorder.none,
@@ -69,7 +70,7 @@ class _DramaSearchBarState extends State<DramaSearchBar> {
             ),
           ),
           IconButton(
-            tooltip: '清空',
+            tooltip: context.t('clear'),
             icon: const Icon(Icons.close, size: 18),
             onPressed: () {
               _controller.clear();

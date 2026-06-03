@@ -25,6 +25,7 @@ class DramaApi {
     String? keyword,
     Map<String, dynamic>? filters,
     bool showLoading = false,
+    bool showError = true,
   }) {
     return DioClient.instance.get<PageData<DramaModel>>(
       ApiPaths.dramaList,
@@ -37,6 +38,26 @@ class DramaApi {
       }),
       decoder: (data) => PageData.fromJson(data, DramaModel.fromJson),
       showLoading: showLoading,
+      showError: showError,
+    );
+  }
+
+  static Future<PageData<DramaModel>> fetchHotList({
+    int pageNum = 1,
+    int pageSize = AppConstants.defaultPageSize,
+    bool showLoading = false,
+    bool showError = true,
+  }) {
+    return DioClient.instance.get<PageData<DramaModel>>(
+      ApiPaths.dramaList,
+      queryParameters: {
+        'recommendFlag': 1,
+        'pageNum': pageNum,
+        'pageSize': pageSize,
+      },
+      decoder: (data) => PageData.fromJson(data, DramaModel.fromJson),
+      showLoading: showLoading,
+      showError: showError,
     );
   }
 

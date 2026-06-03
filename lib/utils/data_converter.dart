@@ -1,12 +1,14 @@
+import '../l10n/app_text.dart';
+
 class DataConverter {
   DataConverter._();
 
   static String countText(num value) {
     if (value >= 100000000) {
-      return '${(value / 100000000).toStringAsFixed(1)}亿';
+      return '${(value / 100000000).toStringAsFixed(1)}${AppText.cached('hundredMillionUnit')}';
     }
     if (value >= 10000) {
-      return '${(value / 10000).toStringAsFixed(1)}万';
+      return '${(value / 10000).toStringAsFixed(1)}${AppText.cached('tenThousandUnit')}';
     }
     return value.toStringAsFixed(0);
   }
@@ -23,11 +25,11 @@ class DataConverter {
   static String updateStatusText(int status) {
     switch (status) {
       case 1:
-        return '连载中';
+        return AppText.cached('serializing');
       case 2:
-        return '已完结';
+        return AppText.cached('completed');
       default:
-        return '更新中';
+        return AppText.cached('updating');
     }
   }
 

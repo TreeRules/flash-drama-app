@@ -8,13 +8,15 @@ class AppConstants {
   static const String tokenNameKey = 'flash_drama_token_name';
   static const String tokenPrefixKey = 'flash_drama_token_prefix';
   static const String userKey = 'flash_drama_user';
+  static const String languageKey = 'flash_drama_language';
+  static const String searchHistoryKey = 'flash_drama_search_history';
 
   static String get apiBaseUrl {
     const defined = String.fromEnvironment('API_BASE_URL');
     if (defined.isNotEmpty) {
       return defined;
     }
-    return 'http://192.168.2.108:9090';
+    return 'http://192.168.2.127:9090';
   }
 
   static String resolveResourceUrl(String url) {

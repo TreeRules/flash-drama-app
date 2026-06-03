@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 import '../api/auth_api.dart';
+import '../l10n/app_text.dart';
 import '../models/user_model.dart';
 import '../utils/cache_util.dart';
 import '../utils/toast_util.dart';
@@ -18,6 +19,10 @@ class UserProvider extends ChangeNotifier {
   bool get loading => _loading;
 
   Future<void> initialize() async {
+    if (CacheUtil.token == 'preview-token') {
+      await CacheUtil.clearToken();
+      await CacheUtil.clearUser();
+    }
     _user = CacheUtil.readUser();
     _isLogin = CacheUtil.token.isNotEmpty;
     notifyListeners();
@@ -35,16 +40,12 @@ class UserProvider extends ChangeNotifier {
     try {
       final fetchedUser = await AuthApi.fetchMe(showError: showError);
       final current = _user;
-      _user = fetchedUser.copyWith(
-        username: fetchedUser.username.isEmpty ? current?.username : null,
-        email: fetchedUser.email.isEmpty ? current?.email : null,
-        avatarUrl: fetchedUser.avatarUrl.isEmpty ? current?.avatarUrl : null,
-      );
+      _user = _mergeLocalProfile(fetchedUser, current);
       _isLogin = true;
       await CacheUtil.saveUser(_user!);
     } catch (_) {
       if (showError) {
-        ToastUtil.show('用户信息读取失败');
+        ToastUtil.show(AppText.cached('userInfoLoadFailed'));
       }
     } finally {
       _loading = false;
@@ -69,12 +70,13 @@ class UserProvider extends ChangeNotifier {
         tokenName: result.tokenName,
         tokenPrefix: result.tokenPrefix,
       );
-      _user = result.profile?.copyWith(username: email, email: email);
-      if (_user != null) {
-        await CacheUtil.saveUser(_user!);
-      }
+      final cachedUser = CacheUtil.readUser();
+      final loginUser =
+          result.profile ?? UserModel(username: email, email: email);
+      _user = _mergeLocalProfile(loginUser, cachedUser, account: email);
+      await CacheUtil.saveUser(_user!);
       _isLogin = result.tokenValue.isNotEmpty;
-      ToastUtil.show('登录成功');
+      ToastUtil.show(AppText.cached('loginSuccess'));
       return true;
     } finally {
       _loading = false;
@@ -102,42 +104,18 @@ class UserProvider extends ChangeNotifier {
         tokenName: result.tokenName,
         tokenPrefix: result.tokenPrefix,
       );
-      _user = result.profile?.copyWith(username: email, email: email);
-      if (_user != null) {
-        await CacheUtil.saveUser(_user!);
-      }
+      final cachedUser = CacheUtil.readUser();
+      final loginUser =
+          result.profile ?? UserModel(username: email, email: email);
+      _user = _mergeLocalProfile(loginUser, cachedUser, account: email);
+      await CacheUtil.saveUser(_user!);
       _isLogin = result.tokenValue.isNotEmpty;
-      ToastUtil.show('注册成功');
+      ToastUtil.show(AppText.cached('registerSuccess'));
       return true;
     } finally {
       _loading = false;
       notifyListeners();
     }
-  }
-
-  Future<void> previewLogin({required String account}) async {
-    final masked = account.contains('@')
-        ? account
-        : account.length == 11
-        ? '${account.substring(0, 3)}****${account.substring(7)}'
-        : account;
-    _user = UserModel(
-      id: 10086,
-      username: account,
-      mobileMasked: masked,
-      email: account.contains('@') ? account : '',
-      emailMasked: account.contains('@') ? masked : '',
-      nickname: '闪燃用户',
-      avatarUrl: '',
-      coinBalance: 0,
-      memberActive: false,
-      memberLevel: 0,
-      token: 'preview-token',
-    );
-    _isLogin = true;
-    await CacheUtil.saveToken(token: 'preview-token');
-    await CacheUtil.saveUser(_user!);
-    notifyListeners();
   }
 
   Future<void> updateLocalProfile({
@@ -169,6 +147,29 @@ class UserProvider extends ChangeNotifier {
         signature: signature,
       ),
     );
+  }
+
+  Future<void> activateLocalMembership({
+    required int days,
+    int memberLevel = 1,
+  }) async {
+    final current =
+        _user ??
+        UserModel(
+          id: 10086,
+          username: 'preview-member',
+          nickname: AppText.cached('flashUser'),
+          token: CacheUtil.token,
+        );
+    final localUser = current.copyWith(
+      memberActive: true,
+      memberLevel: memberLevel <= 0 ? 1 : memberLevel,
+      memberExpiredAt: DateTime.now().add(Duration(days: days)),
+    );
+    _user = localUser;
+    _isLogin = true;
+    await CacheUtil.saveUser(localUser);
+    notifyListeners();
   }
 
   Future<void> _syncProfileToRemote({
@@ -225,10 +226,102 @@ class UserProvider extends ChangeNotifier {
       // 后端未启动或 token 已失效时，也要允许前端清理登录态。
     }
     await CacheUtil.clearToken();
-    await CacheUtil.clearUser();
     _user = null;
     _isLogin = false;
     notifyListeners();
+  }
+
+  UserModel _mergeLocalProfile(
+    UserModel remote,
+    UserModel? local, {
+    String account = '',
+  }) {
+    final sameUser = _isSameUser(remote, local, account);
+    final localNickname = sameUser ? local?.nickname.trim() ?? '' : '';
+    final localSignature = sameUser ? local?.signature.trim() ?? '' : '';
+    final localAvatarUrl = sameUser ? local?.avatarUrl.trim() ?? '' : '';
+    final keepLocalMembership =
+        sameUser && !remote.memberActive && _hasActiveLocalMembership(local);
+    final remoteNickname = remote.nickname.trim();
+    final remoteSignature = remote.signature.trim();
+    final remoteAvatarUrl = remote.avatarUrl.trim();
+    final accountText = account.trim();
+
+    return remote.copyWith(
+      username: remote.username.isEmpty
+          ? (local?.username.isNotEmpty == true
+                ? local!.username
+                : accountText)
+          : null,
+      email: remote.email.isEmpty
+          ? (local?.email.isNotEmpty == true ? local!.email : accountText)
+          : null,
+      emailMasked: remote.emailMasked.isEmpty ? local?.emailMasked : null,
+      mobileMasked: remote.mobileMasked.isEmpty ? local?.mobileMasked : null,
+      nickname: _shouldKeepLocalNickname(remoteNickname, localNickname)
+          ? localNickname
+          : null,
+      signature: remoteSignature.isEmpty && localSignature.isNotEmpty
+          ? localSignature
+          : null,
+      avatarUrl: remoteAvatarUrl.isEmpty && localAvatarUrl.isNotEmpty
+          ? localAvatarUrl
+          : null,
+      memberActive: keepLocalMembership ? true : null,
+      memberLevel: keepLocalMembership && local!.memberLevel > 0
+          ? local.memberLevel
+          : null,
+      memberExpiredAt: keepLocalMembership ? local!.memberExpiredAt : null,
+    );
+  }
+
+  bool _isSameUser(UserModel remote, UserModel? local, String account) {
+    if (local == null) {
+      return false;
+    }
+    if (remote.id > 0 && local.id > 0) {
+      if (remote.id == local.id) {
+        return true;
+      }
+    }
+    final normalizedAccount = account.trim().toLowerCase();
+    final values = [
+      remote.username,
+      remote.email,
+      remote.emailMasked,
+      local.username,
+      local.email,
+      local.emailMasked,
+    ].map((item) => item.trim().toLowerCase()).where((item) => item.isNotEmpty);
+    if (normalizedAccount.isNotEmpty && values.contains(normalizedAccount)) {
+      return true;
+    }
+    final remoteKeys = {
+      remote.username.trim().toLowerCase(),
+      remote.email.trim().toLowerCase(),
+      remote.emailMasked.trim().toLowerCase(),
+    }..remove('');
+    final localKeys = {
+      local.username.trim().toLowerCase(),
+      local.email.trim().toLowerCase(),
+      local.emailMasked.trim().toLowerCase(),
+    }..remove('');
+    return remoteKeys.intersection(localKeys).isNotEmpty;
+  }
+
+  bool _hasActiveLocalMembership(UserModel? local) {
+    if (local?.memberActive != true) {
+      return false;
+    }
+    final expiredAt = local!.memberExpiredAt;
+    return expiredAt == null || expiredAt.isAfter(DateTime.now());
+  }
+
+  bool _shouldKeepLocalNickname(String remote, String local) {
+    if (local.isEmpty || local == AppText.cached('flashUser')) {
+      return false;
+    }
+    return remote.isEmpty || remote == AppText.cached('flashUser');
   }
 }
 

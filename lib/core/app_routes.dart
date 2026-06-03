@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/drama_model.dart';
 import '../pages/category_page.dart';
 import '../pages/drama_detail_page.dart';
+import '../pages/language_page.dart';
 import '../pages/login_page.dart';
 import '../pages/main_shell_page.dart';
 import '../pages/member_center_page.dart';
@@ -27,6 +28,7 @@ class AppRoutes {
   static const String profileEdit = '/profile/edit';
   static const String memberCenter = '/member-center';
   static const String search = '/search';
+  static const String language = '/language';
 
   static Route<dynamic> onGenerateRoute(RouteSettings settings) {
     switch (settings.name) {
@@ -42,6 +44,8 @@ class AppRoutes {
         return MaterialPageRoute(builder: (_) => const CategoryPage());
       case search:
         return MaterialPageRoute(builder: (_) => const SearchPage());
+      case language:
+        return MaterialPageRoute(builder: (_) => const LanguagePage());
       case detail:
         final args = settings.arguments;
         return MaterialPageRoute(

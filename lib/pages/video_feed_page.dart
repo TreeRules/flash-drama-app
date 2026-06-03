@@ -7,13 +7,13 @@ import 'package:provider/provider.dart';
 import '../api/drama_api.dart';
 import '../core/app_routes.dart';
 import '../core/constants/app_theme.dart';
+import '../l10n/app_text.dart';
 import '../models/drama_model.dart';
 import '../models/episode_model.dart';
 import '../providers/drama_provider.dart';
 import '../providers/favorite_provider.dart';
 import '../providers/history_provider.dart';
 import '../providers/like_provider.dart';
-import '../utils/data_converter.dart';
 import '../utils/toast_util.dart';
 import '../widgets/empty_view.dart';
 import '../widgets/loading_view.dart';
@@ -141,6 +141,10 @@ class _VideoFeedPageState extends State<VideoFeedPage> {
           if (!mounted) {
             return;
           }
+          if (_currentEpisodeId(drama) != episodeId) {
+            setState(() => _loadingPlayUrls.remove(loadingKey));
+            return;
+          }
           setState(() {
             _playUrls[drama.id] = episode.playableUrl;
             _playEpisodeIds[drama.id] = episodeId;
@@ -235,7 +239,7 @@ class _VideoFeedPageState extends State<VideoFeedPage> {
       });
       _recordHistory(drama, playable.id > 0 ? playable : episode);
     } catch (_) {
-      ToastUtil.show('切换剧集失败，请稍后重试');
+      ToastUtil.show(AppText.cached('switchEpisodeFailed'));
     }
   }
 
@@ -275,7 +279,7 @@ class _VideoFeedPageState extends State<VideoFeedPage> {
           builder: (context, provider, _) {
             final items = _feedItems(provider);
             if (provider.loading && items.isEmpty) {
-              return const LoadingView(message: '姝ｅ湪璇诲彇鐭墽');
+              return LoadingView(message: context.t('loadingDramas'));
             }
             if (items.isEmpty) {
               return EmptyView(onRetry: () => provider.loadInitial());
@@ -321,7 +325,7 @@ class _VideoFeedPageState extends State<VideoFeedPage> {
     final coverUrl = drama.horizontalCoverUrl.isNotEmpty
         ? drama.horizontalCoverUrl
         : drama.coverUrl;
-    final bottomBarHeight = 42.0;
+    const bottomBarHeight = 62.0;
     final episodeTopOffset = bottomBarHeight + 54;
     final infoBottom = episodeTopOffset + 4;
     final liked = context.watch<LikeProvider>().isLiked(drama.id);
@@ -536,8 +540,24 @@ class _VideoFeedPageState extends State<VideoFeedPage> {
       episodeNo: episodeNo,
     );
     if (mounted && widget.active) {
-      setState(() => _playing = true);
+      _restartFirstEpisode(drama);
     }
+  }
+
+  void _restartFirstEpisode(DramaModel drama) {
+    setState(() {
+      _selectedEpisodeIds.remove(drama.id);
+      _selectedEpisodeNos.remove(drama.id);
+      _playUrls.remove(drama.id);
+      _playEpisodeIds.remove(drama.id);
+      _progress = 0;
+      _seekDragLocked = false;
+      _playing = true;
+    });
+    _playUrlFetchedAt.removeWhere((key, _) => key.startsWith('${drama.id}:'));
+    _playUrlRetryCounts.removeWhere((key, _) => key.startsWith('${drama.id}:'));
+    _loadingPlayUrls.removeWhere((key) => key.startsWith('${drama.id}:'));
+    _seekProgressNotifier.value = const PlayerSeekProgress.hidden();
   }
 
   Future<void> _handleFeedEpisodeEnded(DramaModel drama) async {
@@ -598,7 +618,7 @@ class _VideoHeader extends StatelessWidget {
       children: [
         const Spacer(),
         PopupMenuButton<double>(
-          tooltip: '倍速',
+          tooltip: context.t('speed'),
           color: AppTheme.cardBg,
           onSelected: onSpeed,
           itemBuilder: (context) => [1.0, 1.5, 2.0]
@@ -680,9 +700,11 @@ class _EpisodeEntrance extends StatelessWidget {
                 children: [
                   const Icon(Icons.playlist_play, color: AppTheme.brandGold),
                   const SizedBox(width: 8),
-                  const Text(
-                    '全集播放',
-                    style: TextStyle(
+                  Text(
+                    context.t('fullPlayback'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
                       color: Colors.white,
                       fontSize: 13,
                       fontWeight: FontWeight.w900,
@@ -690,7 +712,9 @@ class _EpisodeEntrance extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    '$total集',
+                    context
+                        .t('episodesCount')
+                        .replaceFirst('{total}', '$total'),
                     style: const TextStyle(
                       color: AppTheme.textSecondary,
                       fontSize: 11,
@@ -738,7 +762,7 @@ class _AutoPlayCountdown extends StatelessWidget {
           border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
         ),
         child: Text(
-          '$seconds秒后自动播放下一集',
+          context.t('autoPlayNext').replaceFirst('{seconds}', '$seconds'),
           style: const TextStyle(
             color: Colors.white,
             fontSize: 13,
@@ -777,10 +801,10 @@ class _GoldRewardBanner extends StatelessWidget {
               ),
             ],
           ),
-          child: const Text(
-            '恭喜获得 10 贡献值！可兑换闪燃币',
+          child: Text(
+            context.t('goldReward'),
             textAlign: TextAlign.center,
-            style: TextStyle(
+            style: const TextStyle(
               color: Color(0xFF4B2B05),
               fontSize: 15,
               fontWeight: FontWeight.w900,
@@ -802,7 +826,7 @@ class _VideoText extends StatelessWidget {
   Widget build(BuildContext context) {
     final subtitle = drama.summary.isNotEmpty
         ? drama.summary
-        : '上下滑动切换短剧，点击暂停或继续播放。';
+        : context.t('videoSwipeHint');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -820,27 +844,14 @@ class _VideoText extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-              decoration: BoxDecoration(
-                color: AppTheme.brandGold.withValues(alpha: 0.2),
-                borderRadius: BorderRadius.circular(5),
-              ),
-              child: const Text(
-                'Watch to Earn',
-                style: TextStyle(
-                  color: AppTheme.brandGold,
-                  fontSize: 9,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-            ),
           ],
         ),
         const SizedBox(height: 8),
         Text(
-          '第$episodeNo集 $subtitle',
+          context
+              .t('episodeWithSubtitle')
+              .replaceFirst('{episode}', '$episodeNo')
+              .replaceFirst('{subtitle}', subtitle),
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(color: AppTheme.textSecondary, height: 1.35),
@@ -904,15 +915,13 @@ class _ActionRail extends StatelessWidget {
         const SizedBox(height: 22),
         _RailButton(
           icon: liked ? Icons.favorite : Icons.favorite_border,
-          label: DataConverter.countText(
-            drama.heatScore > 0 ? drama.heatScore : 45000,
-          ),
+          label: context.t('like'),
           active: liked,
           onTap: onLike,
         ),
         _RailButton(
           icon: favorited ? Icons.star : Icons.star_border,
-          label: '收藏',
+          label: context.t('favorite'),
           active: favorited,
           onTap: onFavorite,
         ),

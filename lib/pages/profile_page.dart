@@ -3,12 +3,15 @@ import 'package:provider/provider.dart';
 
 import '../core/app_routes.dart';
 import '../core/constants/app_theme.dart';
+import '../l10n/app_text.dart';
+import '../l10n/backend_text_localizer.dart';
 import '../models/drama_model.dart';
 import '../models/episode_model.dart';
 import '../models/history_record.dart';
 import '../models/user_model.dart';
 import '../providers/favorite_provider.dart';
 import '../providers/history_provider.dart';
+import '../providers/language_provider.dart';
 import '../providers/like_provider.dart';
 import '../providers/user_provider.dart';
 import '../utils/avatar_image_provider.dart';
@@ -19,7 +22,7 @@ import '../widgets/empty_view.dart';
 import '../widgets/network_image_view.dart';
 
 void _showComingSoon() {
-  ToastUtil.show('功能开发中敬请期待');
+  ToastUtil.show(AppText.cached('comingSoon'));
 }
 
 class ProfilePage extends StatefulWidget {
@@ -63,8 +66,6 @@ class _ProfilePageState extends State<ProfilePage> {
                 _ProfileSummaryCard(),
                 SizedBox(height: 18),
                 _WatchHistorySection(),
-                SizedBox(height: 18),
-                _WelfareFeatureSection(),
                 SizedBox(height: 22),
                 _SettingsList(),
               ],
@@ -81,18 +82,19 @@ class _ProfileTopActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final language = context.watch<LanguageProvider>().current;
     return Row(
       mainAxisAlignment: MainAxisAlignment.end,
       children: [
         _TopMiniButton(
-          icon: Icons.workspace_premium,
-          tooltip: '会员中心',
-          onTap: () => AppRoutes.push(context, AppRoutes.memberCenter),
+          icon: Icons.language,
+          tooltip: AppText.of(language, 'language'),
+          onTap: () => AppRoutes.push(context, AppRoutes.language),
         ),
         const SizedBox(width: 8),
         _TopMiniButton(
           icon: Icons.settings,
-          tooltip: '设置',
+          tooltip: AppText.of(language, 'settings'),
           onTap: _showComingSoon,
         ),
       ],
@@ -107,7 +109,7 @@ class _ProfileSummaryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final user = context.watch<UserProvider>().user;
     return _ActiveMemberCard(
-      user: user ?? const UserModel(nickname: '闪燃用户', mobileMasked: 'admin'),
+      user: user ?? UserModel(nickname: context.t('flashUser'), mobileMasked: 'admin'),
     );
   }
 }
@@ -142,9 +144,9 @@ class _ProfileIdentityRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final signature = user.signature.trim().isEmpty
-        ? '暂无个性签名'
+        ? context.t('noSignature')
         : user.signature.trim();
-    final avatarProvider = avatarImageProvider(user.avatarUrl);
+    final avatarProvider = avatarImageProvider(user.avatarUrl, cacheSize: 192);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -156,14 +158,12 @@ class _ProfileIdentityRow extends StatelessWidget {
               height: 54,
               child: CircleAvatar(
                 backgroundColor: const Color(0xFF321015),
-                backgroundImage: avatarProvider,
-                child: avatarProvider != null
-                    ? null
-                    : const Icon(
-                        Icons.person,
-                        color: AppTheme.textSecondary,
-                        size: 29,
-                      ),
+                foregroundImage: avatarProvider,
+                child: const Icon(
+                  Icons.person,
+                  color: AppTheme.textSecondary,
+                  size: 29,
+                ),
               ),
             ),
             const SizedBox(width: 12),
@@ -183,7 +183,9 @@ class _ProfileIdentityRow extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '账号：${_accountText(user)}',
+                    context
+                        .t('accountPrefix')
+                        .replaceFirst('{account}', _accountText(context, user)),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
@@ -248,7 +250,7 @@ class _VipBanner extends StatelessWidget {
                 child: Row(
                   children: [
                     Text(
-                      isMember ? 'VIP会员' : '暂未开通会员',
+                      isMember ? context.t('vipMember') : context.t('notMemberYet'),
                       style: const TextStyle(
                         color: Color(0xFF2B1D18),
                         fontSize: 20,
@@ -266,7 +268,9 @@ class _VipBanner extends StatelessWidget {
                         borderRadius: BorderRadius.circular(999),
                       ),
                       child: Text(
-                        isMember ? '${level.label} · ${level.name}' : '非会员',
+                        isMember
+                            ? '${level.label} · ${context.t(level.nameKey)}'
+                            : context.t('nonMember'),
                         style: const TextStyle(
                           color: Color(0xFF4A2B11),
                           fontSize: 11,
@@ -289,7 +293,13 @@ class _VipBanner extends StatelessWidget {
                     borderRadius: BorderRadius.circular(999),
                   ),
                 ),
-                child: Text(isMember ? '立即查看' : '立即开通'),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    isMember ? context.t('viewNow') : context.t('openNow'),
+                    maxLines: 1,
+                  ),
+                ),
               ),
             ],
           ),
@@ -298,26 +308,26 @@ class _VipBanner extends StatelessWidget {
             children: [
               _VipBannerItem(
                 icon: Icons.local_fire_department,
-                title: '持币数量',
-                subtitle: '${user.coinBalance} 枚',
+                title: context.t('coinAmount'),
+                subtitle: '${user.coinBalance} ${context.t('coinUnit')}',
               ),
               const _LightDivider(),
               _VipBannerItem(
                 icon: Icons.workspace_premium,
-                title: '有效期',
-                subtitle: _memberExpireText(user),
+                title: context.t('validUntil'),
+                subtitle: _memberExpireText(context, user),
               ),
               const _LightDivider(),
               _VipBannerItem(
                 icon: Icons.all_inclusive,
-                title: '核心权益',
-                subtitle: isMember ? '无限观看' : '开通可享',
+                title: context.t('coreBenefits'),
+                subtitle: isMember ? context.t('unlimitedWatch') : context.t('openToEnjoy'),
               ),
               const _LightDivider(),
               _VipBannerItem(
                 icon: Icons.block,
-                title: '去广告',
-                subtitle: isMember ? '已开启' : '未开启',
+                title: context.t('adFree'),
+                subtitle: isMember ? context.t('opened') : context.t('unopened'),
               ),
             ],
           ),
@@ -396,7 +406,7 @@ class _LightDivider extends StatelessWidget {
 class _MemberLevel {
   const _MemberLevel({
     required this.label,
-    required this.name,
+    required this.nameKey,
     required this.gradient,
     required this.borderColor,
     required this.shadowColor,
@@ -404,7 +414,7 @@ class _MemberLevel {
   });
 
   final String label;
-  final String name;
+  final String nameKey;
   final LinearGradient gradient;
   final Color borderColor;
   final Color shadowColor;
@@ -422,7 +432,7 @@ class _MemberLevel {
 
   static final _v1 = _MemberLevel(
     label: 'V1',
-    name: '红焰会员',
+    nameKey: 'redMember',
     gradient: const LinearGradient(
       begin: Alignment.topCenter,
       end: Alignment.bottomCenter,
@@ -436,7 +446,7 @@ class _MemberLevel {
 
   static final _v2 = _MemberLevel(
     label: 'V2',
-    name: '金焰会员',
+    nameKey: 'goldMember',
     gradient: const LinearGradient(
       begin: Alignment.topCenter,
       end: Alignment.bottomCenter,
@@ -450,7 +460,7 @@ class _MemberLevel {
 
   static final _v3 = _MemberLevel(
     label: 'V3',
-    name: '黑金会员',
+    nameKey: 'blackGoldMember',
     gradient: const LinearGradient(
       begin: Alignment.topCenter,
       end: Alignment.bottomCenter,
@@ -463,9 +473,9 @@ class _MemberLevel {
   );
 }
 
-String _accountText(UserModel? user) {
+String _accountText(BuildContext context, UserModel? user) {
   if (user == null) {
-    return '未登录';
+    return context.t('notLoggedIn');
   }
   if (user.username.isNotEmpty) {
     return user.username;
@@ -476,16 +486,16 @@ String _accountText(UserModel? user) {
   if (user.emailMasked.isNotEmpty) {
     return user.emailMasked;
   }
-  return user.mobileMasked.isNotEmpty ? user.mobileMasked : '未绑定';
+  return user.mobileMasked.isNotEmpty ? user.mobileMasked : context.t('notBound');
 }
 
-String _memberExpireText(UserModel user) {
+String _memberExpireText(BuildContext context, UserModel user) {
   if (!user.memberActive) {
-    return '未开通';
+    return context.t('notOpened');
   }
   final expiredAt = user.memberExpiredAt;
   if (expiredAt == null) {
-    return '永久有效';
+    return context.t('permanent');
   }
   return '${expiredAt.year}-${expiredAt.month.toString().padLeft(2, '0')}-${expiredAt.day.toString().padLeft(2, '0')}';
 }
@@ -539,9 +549,11 @@ class _EditProfileButton extends StatelessWidget {
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
       ),
-      child: const Text(
-        '编辑资料',
-        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900),
+      child: Text(
+        context.t('editProfile'),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900),
       ),
     );
   }
@@ -555,7 +567,7 @@ class _ProfileActionSection extends StatelessWidget {
     final items = [
       _ActionItem(
         Icons.favorite,
-        '我的点赞',
+        context.t('myLikes'),
         AppTheme.brandRed,
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute(
@@ -565,7 +577,7 @@ class _ProfileActionSection extends StatelessWidget {
       ),
       _ActionItem(
         Icons.star,
-        '我的收藏',
+        context.t('myFavorites'),
         AppTheme.brandGold,
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute(
@@ -573,7 +585,7 @@ class _ProfileActionSection extends StatelessWidget {
           ),
         ),
       ),
-      _ActionItem(Icons.group_add, '邀请好友', AppTheme.success),
+      _ActionItem(Icons.group_add, context.t('inviteFriends'), AppTheme.success),
     ];
     return Padding(
       padding: const EdgeInsets.fromLTRB(0, 6, 0, 0),
@@ -643,7 +655,7 @@ class _WatchHistorySection extends StatelessWidget {
             .take(3)
             .toList();
         return _Section(
-          title: '观看历史',
+          title: context.t('watchHistory'),
           action: records.isEmpty
               ? null
               : TextButton(
@@ -658,9 +670,12 @@ class _WatchHistorySection extends StatelessWidget {
                     minimumSize: const Size(0, 32),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
-                  child: const Text(
-                    '查看全部',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900),
+                  child: Text(
+                    context.t('viewAll'),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w900,
+                    ),
                   ),
                 ),
           child: Container(
@@ -724,7 +739,7 @@ class _CompactHistoryEmptyView extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            '暂无数据',
+            context.t('noData'),
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
               color: Colors.white,
               fontWeight: FontWeight.w800,
@@ -778,7 +793,7 @@ class _HistoryMiniCard extends StatelessWidget {
             if (showMeta) ...[
               const SizedBox(height: 6),
               Text(
-                drama.displayTitle,
+                BackendTextLocalizer.title(context, drama.displayTitle),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
@@ -790,7 +805,10 @@ class _HistoryMiniCard extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                '第$episodeNo集 / 全$total集',
+                context
+                    .t('episodeProgress')
+                    .replaceFirst('{episode}', '$episodeNo')
+                    .replaceFirst('{total}', '$total'),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
@@ -835,7 +853,7 @@ class _WatchHistoryListPageState extends State<WatchHistoryListPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppTheme.darkBg,
-      appBar: const AppTopBar(title: '观看历史'),
+      appBar: AppTopBar(title: context.t('watchHistory')),
       body: SafeArea(
         top: false,
         child: Consumer<HistoryProvider>(
@@ -844,9 +862,9 @@ class _WatchHistoryListPageState extends State<WatchHistoryListPage> {
                 .where((record) => record.drama != null)
                 .toList();
             if (records.isEmpty) {
-              return const EmptyView(
-                title: '暂无观看历史',
-                subtitle: '播放短剧后会自动同步到这里',
+              return EmptyView(
+                title: context.t('noWatchHistory'),
+                subtitle: context.t('watchHistoryEmptySubtitle'),
               );
             }
             return LayoutBuilder(
@@ -891,106 +909,15 @@ class _WatchHistoryListPageState extends State<WatchHistoryListPage> {
   }
 }
 
-class _WelfareFeatureSection extends StatelessWidget {
-  const _WelfareFeatureSection();
-
-  @override
-  Widget build(BuildContext context) {
-    final items = [
-      (Icons.account_balance_wallet_outlined, '钱包', AppTheme.brandGold),
-      (Icons.how_to_vote_outlined, 'DAO', Colors.cyanAccent),
-      (Icons.groups_2_outlined, '团长', AppTheme.success),
-    ];
-    return _Section(
-      title: '会员工具',
-      child: Container(
-        padding: const EdgeInsets.all(6),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              const Color(0xFF2A090D).withValues(alpha: 0.92),
-              const Color(0xFF26080B).withValues(alpha: 0.90),
-            ],
-          ),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
-        ),
-        child: Row(
-          children: [
-            for (var i = 0; i < items.length; i++) ...[
-              Expanded(
-                child: _SegmentFeatureCard(
-                  icon: items[i].$1,
-                  title: items[i].$2,
-                  color: items[i].$3,
-                ),
-              ),
-              if (i != items.length - 1)
-                Container(
-                  width: 1,
-                  height: 46,
-                  color: Colors.white.withValues(alpha: 0.08),
-                ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SegmentFeatureCard extends StatelessWidget {
-  const _SegmentFeatureCard({
-    required this.icon,
-    required this.title,
-    required this.color,
-  });
-
-  final IconData icon;
-  final String title;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(12),
-      onTap: _showComingSoon,
-      child: SizedBox(
-        height: 72,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, color: color, size: 20),
-            const SizedBox(height: 7),
-            Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 12,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _SettingsList extends StatelessWidget {
   const _SettingsList();
 
   @override
   Widget build(BuildContext context) {
     final items = [
-      (Icons.privacy_tip_outlined, '隐私设置'),
-      (Icons.notifications_none, '通知与推送'),
-      (Icons.tune, '播放与流量'),
-      (Icons.cleaning_services_outlined, '清除缓存 (2.3GB)'),
+      (Icons.privacy_tip_outlined, context.t('privacySettings')),
+      (Icons.notifications_none, context.t('notifications')),
+      (Icons.tune, context.t('playbackTraffic')),
     ];
     return Column(
       children: [
@@ -1026,7 +953,11 @@ class _SettingsList extends StatelessWidget {
               ).pushNamedAndRemoveUntil(AppRoutes.login, (route) => false);
             },
             icon: const Icon(Icons.logout, color: AppTheme.brandRed),
-            label: const Text('退出当前登录'),
+            label: Text(
+              context.t('logoutCurrent'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
             style: OutlinedButton.styleFrom(
               foregroundColor: Colors.white,
               side: BorderSide(
@@ -1060,7 +991,7 @@ class InteractionListPage extends StatelessWidget {
                 child: Row(
                   children: [
                     IconButton(
-                      tooltip: '返回',
+                      tooltip: context.t('back'),
                       onPressed: () => Navigator.of(context).maybePop(),
                       icon: const Icon(
                         Icons.arrow_back_ios_new_rounded,
@@ -1099,8 +1030,8 @@ class InteractionListPage extends StatelessWidget {
                                 fontWeight: FontWeight.w900,
                               ),
                               tabs: [
-                                Tab(text: '我的点赞'),
-                                Tab(text: '我的收藏'),
+                                Tab(text: context.t('myLikes')),
+                                Tab(text: context.t('myFavorites')),
                               ],
                             ),
                           ),
@@ -1178,15 +1109,15 @@ class _FavoriteListPageState extends State<FavoriteListPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: const AppTopBar(title: '我的收藏'),
+      appBar: AppTopBar(title: context.t('myFavorites')),
       body: SafeArea(
         top: false,
         child: Consumer<FavoriteProvider>(
           builder: (context, provider, _) {
             if (provider.favorites.isEmpty) {
-              return const EmptyView(
-                title: '暂无收藏',
-                subtitle: '在详情页点击收藏后会同步到这里',
+              return EmptyView(
+                title: context.t('noFavorites'),
+                subtitle: context.t('favoritesEmptySubtitle'),
               );
             }
             return GridView.builder(

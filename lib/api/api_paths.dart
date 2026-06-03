@@ -12,6 +12,7 @@ class ApiPaths {
   }
 
   static const String playbackAds = '/api/playback-ads';
+  static const String memberPlans = '/api/member-plans';
 
   static const String categoryList = '/api/categories';
   static const String emailRegisterCodeSend =

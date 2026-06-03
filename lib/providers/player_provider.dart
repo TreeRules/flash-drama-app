@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../api/drama_api.dart';
 import '../api/history_api.dart';
+import '../l10n/app_text.dart';
 import '../models/drama_model.dart';
 import '../models/episode_model.dart';
 
@@ -101,11 +102,11 @@ class PlayerProvider extends ChangeNotifier {
           }
           notifyListeners();
         } else {
-          _playError = '当前剧集暂无播放地址';
+          _playError = AppText.cached('episodeNoPlayUrl');
           notifyListeners();
         }
       } catch (_) {
-        _playError = '当前剧集暂时无法播放，请检查是否已解锁或后端是否返回播放地址';
+        _playError = AppText.cached('episodeCannotPlay');
         notifyListeners();
         // 当前后端公开的 episode DTO 尚未包含 videoUrl，这里保留播放地址接口接入点。
       }

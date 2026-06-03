@@ -1,9 +1,11 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../api/drama_api.dart';
 import '../core/app_routes.dart';
 import '../core/constants/app_theme.dart';
+import '../l10n/app_text.dart';
+import '../l10n/backend_text_localizer.dart';
 import '../models/drama_model.dart';
 import '../providers/favorite_provider.dart';
 import '../utils/data_converter.dart';
@@ -68,17 +70,17 @@ class _DramaDetailPageState extends State<DramaDetailPage> {
   Widget build(BuildContext context) {
     final drama = _drama;
     if (_loading && drama == null) {
-      return const Scaffold(
-        appBar: AppTopBar(title: '详情'),
-        body: LoadingView(message: '正在读取详情'),
+      return Scaffold(
+        appBar: AppTopBar(title: context.t('detail')),
+        body: LoadingView(message: context.t('loadingDetail')),
       );
     }
     if (drama == null) {
       return Scaffold(
-        appBar: const AppTopBar(title: '详情'),
+        appBar: AppTopBar(title: context.t('detail')),
         body: EmptyView(
-          title: '详情不存在',
-          subtitle: '请检查 dramaId 或详情接口字段',
+          title: context.t('detailMissing'),
+          subtitle: context.t('detailMissingSubtitle'),
           onRetry: _load,
         ),
       );
@@ -86,16 +88,16 @@ class _DramaDetailPageState extends State<DramaDetailPage> {
     return Scaffold(
       backgroundColor: AppTheme.darkBg,
       appBar: AppTopBar(
-        title: '详情',
+        title: context.t('detail'),
         actions: [
           IconButton(
-            tooltip: 'Language',
-            onPressed: () => ToastUtil.show('瀛楀箷 / 璇█璁剧疆'),
+            tooltip: context.t('language'),
+            onPressed: () => ToastUtil.show(AppText.cached('subtitleLanguageSettings')),
             icon: const Icon(Icons.language),
           ),
           IconButton(
-            tooltip: 'Share',
-            onPressed: () => ToastUtil.show('鍒嗕韩鎴愬姛'),
+            tooltip: context.t('share'),
+            onPressed: () => ToastUtil.show(AppText.cached('shareSuccess')),
             icon: const Icon(Icons.share_outlined),
           ),
         ],
@@ -161,7 +163,9 @@ class _HeroHeader extends StatelessWidget {
                     style: IconButton.styleFrom(
                       backgroundColor: Colors.black.withValues(alpha: 0.42),
                     ),
-                    onPressed: () => ToastUtil.show('字幕 / 语言设置'),
+                    onPressed: () => ToastUtil.show(
+                      AppText.cached('subtitleLanguageSettings'),
+                    ),
                     icon: const Icon(Icons.language),
                   ),
                   const SizedBox(width: 8),
@@ -169,7 +173,7 @@ class _HeroHeader extends StatelessWidget {
                     style: IconButton.styleFrom(
                       backgroundColor: Colors.black.withValues(alpha: 0.42),
                     ),
-                    onPressed: () => ToastUtil.show('分享成功'),
+                    onPressed: () => ToastUtil.show(AppText.cached('shareSuccess')),
                     icon: const Icon(Icons.share_outlined),
                   ),
                 ],
@@ -184,7 +188,7 @@ class _HeroHeader extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '《${drama.displayTitle}》',
+                  '《${BackendTextLocalizer.title(context, drama.displayTitle)}》',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.headlineSmall?.copyWith(
@@ -199,8 +203,8 @@ class _HeroHeader extends StatelessWidget {
                     const SizedBox(width: 4),
                     Text(
                       drama.score > 0
-                          ? '${drama.score.toStringAsFixed(1)} Rating'
-                          : '9.8 Rating',
+                          ? '${drama.score.toStringAsFixed(1)} ${context.t('rating')}'
+                          : '9.8 ${context.t('rating')}',
                       style: const TextStyle(
                         color: AppTheme.brandGold,
                         fontWeight: FontWeight.w900,
@@ -210,7 +214,14 @@ class _HeroHeader extends StatelessWidget {
                     const SizedBox(width: 12),
                     Flexible(
                       child: Text(
-                        '#热播 · ${DataConverter.countText(drama.playCount > 0 ? drama.playCount : 2500000)} Views',
+                        context.t('hotTag').replaceFirst(
+                              '{count}',
+                              DataConverter.countText(
+                                drama.playCount > 0
+                                    ? drama.playCount
+                                    : 2500000,
+                              ),
+                            ),
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: AppTheme.textSecondary,
@@ -300,7 +311,7 @@ class _Summary extends StatelessWidget {
     return Text(
       drama.summary.isNotEmpty
           ? drama.summary
-          : '后端详情接口返回简介后会展示完整剧情介绍。这里保留 Read More 入口，适合承接原型中的详情展开。',
+          : context.t('detailDefaultSummary'),
       style: const TextStyle(
         color: AppTheme.textSecondary,
         height: 1.55,
@@ -324,7 +335,9 @@ class _EpisodeGrid extends StatelessWidget {
         Row(
           children: [
             Text(
-              'Episodes (${episodes.length})',
+              context
+                  .t('episodesCount')
+                  .replaceFirst('{total}', '${episodes.length}'),
               style: const TextStyle(
                 color: Colors.white,
                 fontSize: 16,
@@ -332,9 +345,9 @@ class _EpisodeGrid extends StatelessWidget {
               ),
             ),
             const Spacer(),
-            const Text(
-              'Sort by: Newest',
-              style: TextStyle(
+            Text(
+              context.t('sortByNewest'),
+              style: const TextStyle(
                 color: AppTheme.textDim,
                 fontSize: 10,
                 fontWeight: FontWeight.w800,
@@ -344,7 +357,10 @@ class _EpisodeGrid extends StatelessWidget {
         ),
         const SizedBox(height: 14),
         if (episodes.isEmpty)
-          const EmptyView(title: '暂无剧集', subtitle: '后端返回真实剧集后会显示选集')
+          EmptyView(
+            title: context.t('noEpisodes'),
+            subtitle: context.t('episodesEmptySubtitle'),
+          )
         else
           GridView.builder(
             shrinkWrap: true,
@@ -432,32 +448,35 @@ class _HolderCard extends StatelessWidget {
       ),
       child: Row(
         children: [
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Holder Exclusive',
-                  style: TextStyle(
+                  context.t('holderExclusive'),
+                  style: const TextStyle(
                     color: AppTheme.brandGold,
                     fontWeight: FontWeight.w900,
                   ),
                 ),
-                SizedBox(height: 5),
+                const SizedBox(height: 5),
                 Text(
-                  '持有 100 FlashCoins 解锁全集和免广告权益',
-                  style: TextStyle(color: AppTheme.textSecondary, fontSize: 12),
+                  context.t('unlockAllText'),
+                  style: const TextStyle(
+                    color: AppTheme.textSecondary,
+                    fontSize: 12,
+                  ),
                 ),
               ],
             ),
           ),
           FilledButton(
-            onPressed: () => ToastUtil.show('进入钱包中心'),
+            onPressed: () => ToastUtil.show(AppText.cached('walletCenter')),
             style: FilledButton.styleFrom(
               backgroundColor: AppTheme.brandGold,
               foregroundColor: AppTheme.darkBg,
             ),
-            child: const Text('Buy Coin'),
+            child: Text(context.t('buyCoin')),
           ),
         ],
       ),
@@ -489,3 +508,4 @@ class _MiniTag extends StatelessWidget {
     );
   }
 }
+

@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:pull_to_refresh/pull_to_refresh.dart';
 
 import '../core/constants/app_theme.dart';
+import '../l10n/app_text.dart';
 import '../providers/category_provider.dart';
 import '../providers/drama_provider.dart';
 import '../widgets/category_tags.dart';
@@ -68,7 +69,7 @@ class _CategoryPageState extends State<CategoryPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: const AppTopBar(title: '短剧库'),
+      appBar: AppTopBar(title: context.t('dramaLibrary')),
       body: SafeArea(
         top: false,
         child: Column(
@@ -79,7 +80,7 @@ class _CategoryPageState extends State<CategoryPage> {
               child: Row(
                 children: [
                   Text(
-                    '短剧库',
+                    context.t('dramaLibrary'),
                     style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                       color: Colors.white,
                       fontWeight: FontWeight.w900,
@@ -98,9 +99,11 @@ class _CategoryPageState extends State<CategoryPage> {
                         color: AppTheme.brandGold.withValues(alpha: 0.28),
                       ),
                     ),
-                    child: const Text(
-                      '全部品类',
-                      style: TextStyle(
+                    child: Text(
+                      context.t('allGenres'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
                         color: AppTheme.brandGold,
                         fontWeight: FontWeight.w900,
                         fontSize: 11,
@@ -151,7 +154,7 @@ class _CategoryPageState extends State<CategoryPage> {
               child: Consumer<DramaProvider>(
                 builder: (context, provider, _) {
                   if (provider.refreshing && provider.dramas.isEmpty) {
-                    return const LoadingView(message: '正在读取分类短剧');
+                    return LoadingView(message: context.t('loadingCategory'));
                   }
                   if (provider.dramas.isEmpty) {
                     return EmptyView(onRetry: _refresh);

@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 
 import '../core/constants/app_theme.dart';
+import '../l10n/app_text.dart';
+import '../providers/language_provider.dart';
 
 class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
   const AppTopBar({
@@ -22,13 +25,14 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
+    final language = context.watch<LanguageProvider>().current;
     return AppBar(
       automaticallyImplyLeading: false,
       backgroundColor: backgroundColor ?? AppTheme.darkBg,
       titleSpacing: showBackButton ? 0 : 18,
       leading: showBackButton
           ? IconButton(
-              tooltip: '返回',
+              tooltip: AppText.of(language, 'back'),
               onPressed: () {
                 final navigator = Navigator.of(context);
                 if (navigator.canPop()) {

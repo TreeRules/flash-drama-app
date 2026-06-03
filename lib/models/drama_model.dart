@@ -22,6 +22,7 @@ class DramaModel {
     this.supportMember = 0,
     this.updateStatus = 0,
     this.recommendFlag = 0,
+    this.hot = false,
     this.sortWeight = 0,
     this.score = 0,
     this.heatScore = 0,
@@ -52,6 +53,7 @@ class DramaModel {
   final int supportMember;
   final int updateStatus;
   final int recommendFlag;
+  final bool hot;
   final int sortWeight;
   final double score;
   final int heatScore;
@@ -62,7 +64,17 @@ class DramaModel {
   final DateTime? publishedAt;
   final List<EpisodeModel> episodes;
 
-  String get displayTitle => title.isNotEmpty ? title : '未命名短剧';
+  String get displayTitle {
+    final normalizedTitle = title.trim();
+    if (normalizedTitle.isNotEmpty && !_isGenericTitle(normalizedTitle)) {
+      return normalizedTitle;
+    }
+    final normalizedSubtitle = subtitle.trim();
+    if (normalizedSubtitle.isNotEmpty && !_isGenericTitle(normalizedSubtitle)) {
+      return normalizedSubtitle;
+    }
+    return normalizedTitle.isNotEmpty ? normalizedTitle : normalizedSubtitle;
+  }
 
   int get displayEpisodeCount =>
       publishedEpisodeCount > 0 ? publishedEpisodeCount : totalEpisodeCount;
@@ -84,18 +96,13 @@ class DramaModel {
         'first_episode_no',
         'episodeNo',
       ]),
-      title: JsonReader.string(json, const [
-        'title',
-        'name',
-        'dramaName',
-        '剧名',
-      ]),
+      title: _title(json),
       subtitle: JsonReader.string(json, const ['subtitle', 'subTitle']),
       summary: JsonReader.string(json, const [
         'summary',
         'intro',
         'description',
-        '简介',
+        '\u7b80\u4ecb',
       ]),
       categoryId: _categoryId(json, categoryJson),
       categoryName: _categoryName(json, categoryJson),
@@ -103,7 +110,7 @@ class DramaModel {
         'coverUrl',
         'cover',
         'poster',
-        '封面图',
+        '\u5c01\u9762\u56fe',
       ]),
       horizontalCoverUrl: JsonReader.string(json, const [
         'horizontalCoverUrl',
@@ -123,13 +130,13 @@ class DramaModel {
         'totalEpisodeCount',
         'total_episode_count',
         'totalEpisodes',
-        '总集数',
+        '\u603b\u96c6\u6570',
       ]),
       publishedEpisodeCount: JsonReader.intValue(json, const [
         'publishedEpisodeCount',
         'published_episode_count',
         'episodeCount',
-        '集数',
+        '\u96c6\u6570',
       ]),
       freeEpisodeCount: JsonReader.intValue(json, const [
         'freeEpisodeCount',
@@ -146,11 +153,21 @@ class DramaModel {
       updateStatus: JsonReader.intValue(json, const [
         'updateStatus',
         'update_status',
-        '更新状态',
       ]),
       recommendFlag: JsonReader.intValue(json, const [
         'recommendFlag',
         'recommend_flag',
+      ]),
+      hot: JsonReader.boolValue(json, const [
+        'isHot',
+        'is_hot',
+        'hot',
+        'hotFlag',
+        'hot_flag',
+        'hotDrama',
+        'hot_drama',
+        'isHotDrama',
+        'is_hot_drama',
       ]),
       sortWeight: JsonReader.intValue(json, const [
         'sortWeight',
@@ -166,7 +183,7 @@ class DramaModel {
         'playCount',
         'play_count',
         'viewCount',
-        '浏览量',
+        '\u6d4f\u89c8\u91cf',
       ]),
       favoriteCount: JsonReader.intValue(json, const [
         'favoriteCount',
@@ -184,7 +201,7 @@ class DramaModel {
       episodes: JsonReader.modelList(json, const [
         'episodes',
         'episodeList',
-        '剧集列表',
+        '\u5267\u96c6\u5217\u8868',
       ], EpisodeModel.fromJson),
     );
   }
@@ -210,6 +227,7 @@ class DramaModel {
       'supportMember': supportMember,
       'updateStatus': updateStatus,
       'recommendFlag': recommendFlag,
+      'hot': hot,
       'sortWeight': sortWeight,
       'score': score,
       'heatScore': heatScore,
@@ -243,6 +261,7 @@ class DramaModel {
       supportMember: supportMember,
       updateStatus: updateStatus,
       recommendFlag: recommendFlag,
+      hot: hot,
       sortWeight: sortWeight,
       score: score,
       heatScore: heatScore,
@@ -263,7 +282,7 @@ int _categoryId(
   final directId = JsonReader.intValue(json, const [
     'categoryId',
     'category_id',
-    '分类id',
+    '\u5206\u7c7bid',
   ]);
   if (directId > 0) {
     return directId;
@@ -278,11 +297,86 @@ String _categoryName(
   final directName = JsonReader.string(json, const [
     'categoryName',
     'category_name',
-    '分类',
-    '分类名',
+    '\u5206\u7c7b',
+    '\u5206\u7c7b\u540d',
   ]);
   if (directName.isNotEmpty) {
     return directName;
   }
-  return JsonReader.string(categoryJson, const ['name', 'categoryName', '分类名']);
+  return JsonReader.string(categoryJson, const ['name', 'categoryName']);
+}
+
+String _title(Map<String, dynamic> json) {
+  const titleKeys = [
+    'title',
+    'dramaName',
+    'drama_name',
+    'dramaTitle',
+    'drama_title',
+    'shortDramaName',
+    'short_drama_name',
+    'shortDramaTitle',
+    'short_drama_title',
+    'seriesName',
+    'series_name',
+    'displayName',
+    'display_name',
+    'showName',
+    'show_name',
+    'programName',
+    'program_name',
+    'shortName',
+    'short_name',
+    'shortTitle',
+    'short_title',
+    'playName',
+    'play_name',
+    'videoName',
+    'video_name',
+    'vodName',
+    'vod_name',
+    'titleName',
+    'title_name',
+    'shortPlayName',
+    'short_play_name',
+    'shortPlayTitle',
+    'short_play_title',
+    '\u5267\u540d',
+    'name',
+  ];
+  final explicitTitle = _firstMeaningfulString(json, titleKeys);
+  if (explicitTitle.isNotEmpty) {
+    return explicitTitle;
+  }
+  final nestedDrama = JsonReader.mapOf(
+    JsonReader.pick(json, const ['drama', 'dramaInfo', 'shortDrama']),
+  );
+  final nestedTitle = nestedDrama.isEmpty ? '' : _title(nestedDrama);
+  if (nestedTitle.isNotEmpty) {
+    return nestedTitle;
+  }
+  return '';
+}
+
+String _firstMeaningfulString(
+  Map<String, dynamic> json,
+  List<String> keys,
+) {
+  for (final key in keys) {
+    final value = JsonReader.string(json, [key]).trim();
+    if (value.isEmpty || _isGenericTitle(value)) {
+      continue;
+    }
+    return value;
+  }
+  return '';
+}
+
+bool _isGenericTitle(String value) {
+  final normalized = value.trim().toLowerCase();
+  return normalized == '\u77ed\u5267' ||
+      normalized == '\u77ed\u5287' ||
+      normalized == 'drama' ||
+      normalized == 'short drama' ||
+      normalized == 'shortdrama';
 }

@@ -57,4 +57,23 @@ class CacheUtil {
   static Future<void> clearUser() async {
     await _prefs.remove(AppConstants.userKey);
   }
+
+  static String get languageCode =>
+      _prefs.getString(AppConstants.languageKey) ?? 'zh';
+
+  static Future<void> saveLanguageCode(String code) async {
+    await _prefs.setString(AppConstants.languageKey, code);
+  }
+
+  static List<String> readSearchHistory() {
+    return _prefs.getStringList(AppConstants.searchHistoryKey) ?? const [];
+  }
+
+  static Future<void> saveSearchHistory(List<String> values) async {
+    await _prefs.setStringList(AppConstants.searchHistoryKey, values);
+  }
+
+  static Future<void> clearSearchHistory() async {
+    await _prefs.remove(AppConstants.searchHistoryKey);
+  }
 }

@@ -38,6 +38,7 @@ class NetworkImageView extends StatelessWidget {
           width: width,
           height: height,
           radius: BorderRadius.zero,
+          loading: true,
         ),
         errorWidget: (_, _, _) => _Placeholder(
           width: width,
@@ -54,11 +55,13 @@ class _Placeholder extends StatelessWidget {
     required this.width,
     required this.height,
     required this.radius,
+    this.loading = false,
   });
 
   final double? width;
   final double? height;
   final BorderRadius radius;
+  final bool loading;
 
   @override
   Widget build(BuildContext context) {
@@ -70,10 +73,19 @@ class _Placeholder extends StatelessWidget {
         borderRadius: radius,
       ),
       alignment: Alignment.center,
-      child: const Icon(
-        Icons.movie_filter_outlined,
-        color: AppTheme.textSecondary,
-      ),
+      child: loading
+          ? const SizedBox(
+              width: 26,
+              height: 26,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.6,
+                color: AppTheme.primary,
+              ),
+            )
+          : const Icon(
+              Icons.movie_filter_outlined,
+              color: AppTheme.textSecondary,
+            ),
     );
   }
 }

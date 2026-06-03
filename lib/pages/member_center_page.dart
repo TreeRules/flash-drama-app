@@ -1,27 +1,38 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../api/member_api.dart';
 import '../core/constants/app_theme.dart';
+import '../l10n/app_text.dart';
+import '../models/member_plan_model.dart';
 import '../models/user_model.dart';
 import '../providers/user_provider.dart';
 import '../utils/toast_util.dart';
 import '../widgets/app_top_bar.dart';
+import '../widgets/empty_view.dart';
 
-class MemberCenterPage extends StatelessWidget {
+class MemberCenterPage extends StatefulWidget {
   const MemberCenterPage({super.key});
 
-  static const _plans = [
-    _MemberPlan(name: '月卡', period: '30 天', cnyPrice: 28, usdPrice: 3.99),
-    _MemberPlan(name: '季卡', period: '90 天', cnyPrice: 78, usdPrice: 10.99),
-    _MemberPlan(name: '年卡', period: '365 天', cnyPrice: 198, usdPrice: 29.99),
-  ];
+  @override
+  State<MemberCenterPage> createState() => _MemberCenterPageState();
+}
+
+class _MemberCenterPageState extends State<MemberCenterPage> {
+  late final Future<List<MemberPlanModel>> _plansFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _plansFuture = MemberApi.fetchPlans();
+  }
 
   @override
   Widget build(BuildContext context) {
     final user = context.watch<UserProvider>().user;
     return Scaffold(
       backgroundColor: Colors.transparent,
-      appBar: const AppTopBar(title: '会员中心'),
+      appBar: AppTopBar(title: context.t('memberCenter')),
       body: DecoratedBox(
         decoration: const BoxDecoration(gradient: AppTheme.pageGradient),
         child: SafeArea(
@@ -33,17 +44,43 @@ class MemberCenterPage extends StatelessWidget {
               const SizedBox(height: 18),
               const _RecommendedTools(),
               const SizedBox(height: 20),
-              const _SectionTitle(title: '会员套餐'),
+              _SectionTitle(title: context.t('memberPlans')),
               const SizedBox(height: 12),
-              for (final plan in _plans) ...[
-                _PlanTile(
-                  plan: plan,
-                  tone: plan.name == '季卡' ? _PlanTone.lavender : _PlanTone.gold,
-                ),
-                const SizedBox(height: 14),
-              ],
+              FutureBuilder<List<MemberPlanModel>>(
+                future: _plansFuture,
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 28),
+                      child: Center(
+                        child: CircularProgressIndicator(color: Colors.white),
+                      ),
+                    );
+                  }
+                  final plans = snapshot.data ?? const <MemberPlanModel>[];
+                  if (plans.isEmpty) {
+                    return EmptyView(
+                      title: context.t('noData'),
+                      subtitle: context.t('memberPlans'),
+                    );
+                  }
+                  return Column(
+                    children: [
+                      for (var index = 0; index < plans.length; index++) ...[
+                        _PlanTile(
+                          plan: plans[index],
+                          tone: index == 1
+                              ? _PlanTone.lavender
+                              : _PlanTone.gold,
+                        ),
+                        const SizedBox(height: 14),
+                      ],
+                    ],
+                  );
+                },
+              ),
               const SizedBox(height: 8),
-              const _SectionTitle(title: '核心权益'),
+              _SectionTitle(title: context.t('coreRights')),
               const SizedBox(height: 10),
               const _BenefitGrid(),
             ],
@@ -90,7 +127,9 @@ class _MemberHero extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            isMember ? '已开通会员 · 持币 $coinBalance 枚' : '暂未开通会员 · 持币 $coinBalance 枚',
+            context
+                .t(isMember ? 'memberOpenedCoins' : 'memberClosedCoins')
+                .replaceFirst('{coins}', '$coinBalance'),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
@@ -122,7 +161,9 @@ class _MemberHero extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    isMember ? '无限观看 · 去广告' : '开通会员后可免广告',
+                    isMember
+                        ? '${context.t('unlimitedWatch')} 路 ${context.t('adFree')}'
+                        : context.t('openMemberAdFree'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -137,7 +178,9 @@ class _MemberHero extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           Text(
-            isMember ? '会员权益已生效，播放广告会自动跳过。' : '开通会员后可享受免广告权益。',
+            isMember
+                ? context.t('memberRightsActive')
+                : context.t('memberRightsInactive'),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
@@ -157,11 +200,11 @@ class _RecommendedTools extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const items = [
-      (Icons.task_alt, '我的任务'),
-      (Icons.account_balance_wallet, '我的收益'),
-      (Icons.movie_filter, '热门短剧'),
-      (Icons.copyright, '版权权益'),
+    final items = [
+      (Icons.task_alt, context.t('myTasks')),
+      (Icons.account_balance_wallet, context.t('myEarnings')),
+      (Icons.movie_filter, context.t('hotDramas')),
+      (Icons.copyright, context.t('copyrightBenefits')),
     ];
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
@@ -172,12 +215,12 @@ class _RecommendedTools extends StatelessWidget {
       ),
       child: Column(
         children: [
-          const Row(
+          Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Text(
-                '✦ 推荐权益 ✦',
-                style: TextStyle(
+                context.t('recommendedBenefits'),
+                style: const TextStyle(
                   color: Color(0xFFE8C37F),
                   fontSize: 14,
                   fontWeight: FontWeight.w900,
@@ -235,7 +278,7 @@ class _RecommendedTools extends StatelessWidget {
 class _PlanTile extends StatelessWidget {
   const _PlanTile({required this.plan, required this.tone});
 
-  final _MemberPlan plan;
+  final MemberPlanModel plan;
   final _PlanTone tone;
 
   @override
@@ -281,7 +324,7 @@ class _PlanTile extends StatelessWidget {
             top: 12,
             left: 0,
             child: Text(
-              'VIP ${plan.name}',
+              plan.displayName,
               style: TextStyle(
                 color: tone.titleColor,
                 fontSize: 22,
@@ -293,7 +336,14 @@ class _PlanTile extends StatelessWidget {
             top: 48,
             left: 0,
             child: Text(
-              '会员时长：${plan.period}',
+              context
+                  .t('memberDuration')
+                  .replaceFirst(
+                    '{period}',
+                    context
+                        .t('daysCount')
+                        .replaceFirst('{days}', '${plan.durationDays}'),
+                  ),
               style: const TextStyle(
                 color: Color(0xFF5D4B43),
                 fontSize: 12,
@@ -305,7 +355,7 @@ class _PlanTile extends StatelessWidget {
             top: 75,
             left: 0,
             child: Text(
-              '可获得：${plan.rewardText}',
+              plan.adFree ? context.t('adFree') : context.t('openToEnjoy'),
               style: const TextStyle(
                 color: Color(0xFF5D4B43),
                 fontSize: 12,
@@ -317,7 +367,7 @@ class _PlanTile extends StatelessWidget {
             top: 22,
             right: 0,
             child: Text(
-              plan.priceText(context),
+              plan.priceText,
               style: const TextStyle(
                 color: Color(0xFF332321),
                 fontSize: 22,
@@ -329,7 +379,7 @@ class _PlanTile extends StatelessWidget {
             right: 0,
             bottom: 4,
             child: FilledButton(
-              onPressed: () => _startDirectPayment(context, plan),
+              onPressed: () => _confirmDirectPayment(context, plan),
               style: FilledButton.styleFrom(
                 backgroundColor: tone.buttonColor,
                 foregroundColor: Colors.white,
@@ -339,7 +389,10 @@ class _PlanTile extends StatelessWidget {
                   borderRadius: BorderRadius.circular(999),
                 ),
               ),
-              child: const Text('开通'),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(context.t('open'), maxLines: 1),
+              ),
             ),
           ),
         ],
@@ -348,8 +401,85 @@ class _PlanTile extends StatelessWidget {
   }
 }
 
-void _startDirectPayment(BuildContext context, _MemberPlan plan) {
-  ToastUtil.show('支付通道接入后即可开通${plan.name}');
+Future<void> _confirmDirectPayment(
+  BuildContext context,
+  MemberPlanModel plan,
+) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) {
+      return AlertDialog(
+        backgroundColor: const Color(0xFF2A090D),
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(
+          context.t('confirmOpenMemberTitle'),
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 19,
+            fontWeight: FontWeight.w900,
+          ),
+        ),
+        content: Text(
+          context
+              .t('confirmOpenMemberMessage')
+              .replaceFirst('{plan}', plan.displayName)
+              .replaceFirst(
+                '{days}',
+                context
+                    .t('daysCount')
+                    .replaceFirst('{days}', '${plan.durationDays}'),
+              )
+              .replaceFirst('{price}', plan.priceText),
+          style: const TextStyle(
+            color: AppTheme.textSecondary,
+            height: 1.45,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            style: TextButton.styleFrom(
+              backgroundColor: const Color(0xFF4B1A21),
+              foregroundColor: AppTheme.textSecondary,
+              minimumSize: const Size(76, 42),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            child: Text(context.t('cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppTheme.brandGold,
+              foregroundColor: const Color(0xFF321015),
+            ),
+            child: Text(context.t('confirm')),
+          ),
+        ],
+      );
+    },
+  );
+  if (confirmed != true || !context.mounted) {
+    return;
+  }
+  await _startDirectPayment(context, plan);
+}
+
+Future<void> _startDirectPayment(
+  BuildContext context,
+  MemberPlanModel plan,
+) async {
+  await context.read<UserProvider>().activateLocalMembership(
+    days: plan.durationDays,
+    memberLevel: plan.memberLevel,
+  );
+  if (!context.mounted) {
+    return;
+  }
+  ToastUtil.show(context.t('memberOpenSuccess'));
 }
 
 enum _PlanTone {
@@ -398,11 +528,11 @@ class _BenefitGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const items = [
-      (Icons.all_inclusive, '无限观看'),
-      (Icons.block, '去广告'),
-      (Icons.workspace_premium, '持币即会员'),
-      (Icons.groups_2_outlined, '团长返利'),
+    final items = [
+      (Icons.all_inclusive, context.t('unlimitedWatch')),
+      (Icons.block, context.t('adFree')),
+      (Icons.workspace_premium, context.t('coinAsMember')),
+      (Icons.groups_2_outlined, context.t('teamRebate')),
     ];
     return Wrap(
       spacing: 10,
@@ -468,41 +598,3 @@ class _SectionTitle extends StatelessWidget {
   }
 }
 
-class _MemberPlan {
-  const _MemberPlan({
-    required this.name,
-    required this.period,
-    required this.cnyPrice,
-    required this.usdPrice,
-  });
-
-  final String name;
-  final String period;
-  final double cnyPrice;
-  final double usdPrice;
-
-  String get rewardText {
-    switch (name) {
-      case '年卡':
-        return '18000 积分';
-      case '季卡':
-        return '11700 积分';
-      default:
-        return '3600 积分';
-    }
-  }
-
-  String priceText(BuildContext context) => _currencyText(context, 1);
-
-  String _currencyText(BuildContext context, double multiplier) {
-    final locale = Localizations.localeOf(context);
-    if (locale.countryCode == 'CN' || locale.languageCode == 'zh') {
-      final amount = cnyPrice * multiplier;
-      return amount == amount.roundToDouble()
-          ? '¥${amount.toStringAsFixed(0)}'
-          : '¥${amount.toStringAsFixed(2)}';
-    }
-    final amount = usdPrice * multiplier;
-    return '\$${amount.toStringAsFixed(2)}';
-  }
-}

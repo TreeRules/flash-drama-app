@@ -5,21 +5,21 @@ import '../models/category_model.dart';
 
 class CategoryProvider extends ChangeNotifier {
   static const List<String> visibleCategoryNames = [
-    '爱情',
-    '复仇',
-    '豪门',
-    '逆袭',
-    '家庭',
-    '奇幻',
+    '\u7231\u60c5',
+    '\u590d\u4ec7',
+    '\u8c6a\u95e8',
+    '\u9006\u88ad',
+    '\u5bb6\u5ead',
+    '\u5947\u5e7b',
   ];
 
   static const List<CategoryModel> _fallbackVisibleCategories = [
-    CategoryModel(id: 1, name: '爱情'),
-    CategoryModel(id: 2, name: '复仇'),
-    CategoryModel(id: 3, name: '豪门'),
-    CategoryModel(id: 4, name: '逆袭'),
-    CategoryModel(id: 5, name: '家庭'),
-    CategoryModel(id: 6, name: '奇幻'),
+    CategoryModel(id: 1, name: '\u7231\u60c5'),
+    CategoryModel(id: 2, name: '\u590d\u4ec7'),
+    CategoryModel(id: 3, name: '\u8c6a\u95e8'),
+    CategoryModel(id: 4, name: '\u9006\u88ad'),
+    CategoryModel(id: 5, name: '\u5bb6\u5ead'),
+    CategoryModel(id: 6, name: '\u5947\u5e7b'),
   ];
 
   final List<CategoryModel> _categories = [];
@@ -99,4 +99,5 @@ class CategoryProvider extends ChangeNotifier {
     }
     return null;
   }
+
 }

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../core/constants/app_theme.dart';
+import '../l10n/app_text.dart';
+import '../l10n/backend_text_localizer.dart';
 import '../models/category_model.dart';
 
 class CategoryTags extends StatelessWidget {
@@ -30,7 +32,11 @@ class CategoryTags extends StatelessWidget {
           final id = category?.id;
           final selected = selectedCategoryId == id;
           return ChoiceChip(
-            label: Text(isAll ? '全部' : category!.name),
+            label: Text(
+              isAll
+                  ? context.t('all')
+                  : BackendTextLocalizer.category(context, category!.name),
+            ),
             selected: selected,
             showCheckmark: false,
             selectedColor: AppTheme.brandRed,

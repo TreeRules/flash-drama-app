@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../api/auth_api.dart';
 import '../core/app_routes.dart';
+import '../l10n/app_text.dart';
 import '../providers/user_provider.dart';
 import '../utils/toast_util.dart';
 
@@ -70,15 +71,15 @@ class _RegisterPageState extends State<RegisterPage> {
     final email = _normalizeEmail(_emailController.text);
     _syncEmailField(email);
     if (email.isEmpty) {
-      ToastUtil.show('请输入邮箱地址');
+      ToastUtil.show(AppText.cached('emailRequired'));
       return;
     }
     if (!_isEmail(email)) {
-      ToastUtil.show('请输入正确的邮箱地址');
+      ToastUtil.show(AppText.cached('emailInvalid'));
       return;
     }
     await AuthApi.sendEmailRegisterCode(email: email);
-    ToastUtil.show('验证码已发送到邮箱');
+    ToastUtil.show(AppText.cached('codeSent'));
     _timer?.cancel();
     setState(() => _countdown = 60);
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
@@ -99,27 +100,27 @@ class _RegisterPageState extends State<RegisterPage> {
     final confirmPassword = _confirmPasswordController.text;
 
     if (email.isEmpty) {
-      ToastUtil.show('请输入邮箱地址');
+      ToastUtil.show(AppText.cached('emailRequired'));
       return;
     }
     if (!_isEmail(email)) {
-      ToastUtil.show('请输入正确的邮箱地址');
+      ToastUtil.show(AppText.cached('emailInvalid'));
       return;
     }
     if (code.isEmpty) {
-      setState(() => _codeErrorText = '请先输入验证码');
+      setState(() => _codeErrorText = context.t('codeRequiredFirst'));
       return;
     }
     if (password.isEmpty || confirmPassword.isEmpty) {
-      ToastUtil.show('请输入密码并二次确认');
+      ToastUtil.show(AppText.cached('passwordConfirmRequired'));
       return;
     }
     if (password.length < 6) {
-      ToastUtil.show('密码至少需要 6 位');
+      ToastUtil.show(AppText.cached('passwordMin6'));
       return;
     }
     if (password != confirmPassword) {
-      ToastUtil.show('两次输入的密码不一致');
+      ToastUtil.show(AppText.cached('passwordMismatch'));
       return;
     }
 
@@ -157,7 +158,7 @@ class _RegisterPageState extends State<RegisterPage> {
       child: Scaffold(
         backgroundColor: const Color(0xFF260108),
         appBar: AppBar(
-          title: const Text('邮箱注册'),
+          title: Text(context.t('emailRegister')),
           backgroundColor: const Color(0xFF4A0712),
           foregroundColor: Colors.white,
           elevation: 0,
@@ -205,9 +206,9 @@ class _RegisterPageState extends State<RegisterPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const Text(
-                            '创建\n邮箱账号',
-                            style: TextStyle(
+                          Text(
+                            context.t('createEmailAccount'),
+                            style: const TextStyle(
                               color: Color(0xFFFFE6D1),
                               fontSize: 34,
                               height: 1.35,
@@ -219,14 +220,14 @@ class _RegisterPageState extends State<RegisterPage> {
                           _RegisterField(
                             controller: _emailController,
                             icon: Icons.mail_outline,
-                            hintText: '请输入邮箱地址',
+                            hintText: context.t('emailRequired'),
                             keyboardType: TextInputType.emailAddress,
                           ),
                           const SizedBox(height: 20),
                           _RegisterField(
                             controller: _codeController,
                             icon: Icons.verified_user_outlined,
-                            hintText: '请输入验证码',
+                            hintText: context.t('enterCode'),
                             keyboardType: TextInputType.number,
                             errorText: _codeErrorText,
                             onChanged: (_) {
@@ -249,7 +250,7 @@ class _RegisterPageState extends State<RegisterPage> {
                                 ),
                               ),
                               child: Text(
-                                _countdown > 0 ? '${_countdown}s' : '获取验证码',
+                                _countdown > 0 ? '${_countdown}s' : context.t('getCode'),
                               ),
                             ),
                           ),
@@ -257,10 +258,12 @@ class _RegisterPageState extends State<RegisterPage> {
                           _RegisterField(
                             controller: _passwordController,
                             icon: Icons.lock_outline,
-                            hintText: '请输入密码（至少 6 位）',
+                            hintText: context.t('enterPassword6'),
                             obscureText: _obscurePassword,
                             suffix: IconButton(
-                              tooltip: _obscurePassword ? '显示密码' : '隐藏密码',
+                              tooltip: _obscurePassword
+                                  ? context.t('showPassword')
+                                  : context.t('hidePassword'),
                               onPressed: () => setState(
                                 () => _obscurePassword = !_obscurePassword,
                               ),
@@ -275,12 +278,12 @@ class _RegisterPageState extends State<RegisterPage> {
                           _RegisterField(
                             controller: _confirmPasswordController,
                             icon: Icons.lock_reset_outlined,
-                            hintText: '请再次输入密码',
+                            hintText: context.t('enterConfirmPassword'),
                             obscureText: _obscureConfirmPassword,
                             suffix: IconButton(
                               tooltip: _obscureConfirmPassword
-                                  ? '显示密码'
-                                  : '隐藏密码',
+                                  ? context.t('showPassword')
+                                  : context.t('hidePassword'),
                               onPressed: () => setState(
                                 () => _obscureConfirmPassword =
                                     !_obscureConfirmPassword,
@@ -328,7 +331,11 @@ class _RegisterPageState extends State<RegisterPage> {
                                     ),
                                   ),
                                   onPressed: _saving ? null : _save,
-                                  child: Text(_saving ? '注册中...' : '注册'),
+                                  child: Text(
+                                    _saving
+                                        ? context.t('registering')
+                                        : context.t('register'),
+                                  ),
                                 ),
                               ),
                             ),

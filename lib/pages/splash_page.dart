@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../core/app_routes.dart';
 import '../core/constants/app_theme.dart';
+import '../l10n/app_text.dart';
+import '../utils/cache_util.dart';
 
 class SplashPage extends StatefulWidget {
   const SplashPage({super.key});
@@ -40,7 +42,11 @@ class _SplashPageState extends State<SplashPage>
       return;
     }
     _navigated = true;
-    Navigator.of(context).pushReplacementNamed(AppRoutes.home);
+    final loggedIn =
+        CacheUtil.token.isNotEmpty && CacheUtil.token != 'preview-token';
+    Navigator.of(
+      context,
+    ).pushReplacementNamed(loggedIn ? AppRoutes.home : AppRoutes.login);
   }
 
   @override
@@ -76,9 +82,9 @@ class _SplashPageState extends State<SplashPage>
                   right: 18,
                   child: TextButton(
                     onPressed: _goHome,
-                    child: const Text(
-                      '\u8df3\u8fc7',
-                      style: TextStyle(
+                    child: Text(
+                      context.t('skip'),
+                      style: const TextStyle(
                         color: Colors.white70,
                         fontWeight: FontWeight.w800,
                       ),
@@ -91,54 +97,6 @@ class _SplashPageState extends State<SplashPage>
                     builder: (context, _) {
                       return _SplashBrand(progress: _controller.value);
                     },
-                  ),
-                ),
-                Positioned(
-                  left: 24,
-                  right: 24,
-                  bottom: 28,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 18,
-                      vertical: 14,
-                    ),
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          Colors.white.withValues(alpha: 0.085),
-                          AppTheme.brandGold.withValues(alpha: 0.045),
-                        ],
-                      ),
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(
-                        color: AppTheme.brandGold.withValues(alpha: 0.16),
-                      ),
-                    ),
-                    child: Column(
-                      children: const [
-                        Text(
-                          'FlashDrama・持有即股东',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        SizedBox(height: 6),
-                        Text(
-                          'Version 1.0.0',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: Colors.white60,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                    ),
                   ),
                 ),
               ],
@@ -222,8 +180,8 @@ class _BrandLogo extends StatelessWidget {
     return Transform.scale(
       scale: scale,
       child: Container(
-        width: 168,
-        height: 168,
+        width: 142,
+        height: 142,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(28),
           boxShadow: [
@@ -270,10 +228,10 @@ class _SplashBrand extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 8),
-        const Text(
-          '精选短剧，随时开播',
+        Text(
+          context.t('splashSlogan'),
           textAlign: TextAlign.center,
-          style: TextStyle(
+          style: const TextStyle(
             color: Colors.white70,
             fontSize: 13,
             fontWeight: FontWeight.w700,

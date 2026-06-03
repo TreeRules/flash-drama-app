@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
+import '../l10n/app_text.dart';
+import '../providers/language_provider.dart';
 import 'home_page.dart';
 import 'profile_page.dart';
 import 'video_feed_page.dart';
@@ -40,10 +43,21 @@ class _BottomTextNav extends StatelessWidget {
   final int selectedIndex;
   final ValueChanged<int> onSelected;
 
-  static const _labels = ['首页', '视频', '福利', '我的'];
-
   @override
   Widget build(BuildContext context) {
+    final language = context.watch<LanguageProvider>().current;
+    final labels = [
+      AppText.of(language, 'navHome'),
+      AppText.of(language, 'navVideo'),
+      AppText.of(language, 'navWelfare'),
+      AppText.of(language, 'navProfile'),
+    ];
+    const icons = [
+      Icons.home_outlined,
+      Icons.smart_display_outlined,
+      Icons.card_giftcard_outlined,
+      Icons.person_outline,
+    ];
     return DecoratedBox(
       decoration: const BoxDecoration(
         color: Color(0xF022070B),
@@ -58,26 +72,39 @@ class _BottomTextNav extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: SizedBox(
-          height: 42,
+          height: 58,
           child: Row(
             children: [
-              for (var i = 0; i < _labels.length; i++)
+              for (var i = 0; i < labels.length; i++)
                 Expanded(
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: () => onSelected(i),
                     child: Center(
-                      child: Text(
-                        _labels[i],
-                        style: TextStyle(
-                          color: selectedIndex == i
-                              ? const Color(0xFFFFC400)
-                              : Colors.white70,
-                          fontSize: 12,
-                          fontWeight: selectedIndex == i
-                              ? FontWeight.w900
-                              : FontWeight.w700,
-                        ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            icons[i],
+                            color: selectedIndex == i
+                                ? const Color(0xFFFFC400)
+                                : Colors.white70,
+                            size: 20,
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            labels[i],
+                            style: TextStyle(
+                              color: selectedIndex == i
+                                  ? const Color(0xFFFFC400)
+                                  : Colors.white70,
+                              fontSize: 12,
+                              fontWeight: selectedIndex == i
+                                  ? FontWeight.w900
+                                  : FontWeight.w700,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
