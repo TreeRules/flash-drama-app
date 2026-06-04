@@ -4,7 +4,6 @@ import 'package:provider/provider.dart';
 import '../core/app_routes.dart';
 import '../core/constants/app_theme.dart';
 import '../l10n/app_text.dart';
-import '../l10n/backend_text_localizer.dart';
 import '../models/drama_model.dart';
 import '../models/episode_model.dart';
 import '../models/history_record.dart';
@@ -121,15 +120,12 @@ class _ActiveMemberCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final level = _MemberLevel.fromCoinBalance(user.coinBalance);
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(8, 2, 8, 22),
+          padding: const EdgeInsets.fromLTRB(8, 2, 8, 14),
           child: _ProfileIdentityRow(user: user),
         ),
-        _VipBanner(level: level, user: user),
-        const SizedBox(height: 10),
         const _ProfileActionSection(),
       ],
     );
@@ -221,299 +217,6 @@ class _ProfileIdentityRow extends StatelessWidget {
   }
 }
 
-class _VipBanner extends StatelessWidget {
-  const _VipBanner({required this.level, required this.user});
-
-  final _MemberLevel level;
-  final UserModel user;
-
-  @override
-  Widget build(BuildContext context) {
-    final isMember = user.memberActive;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFFE4B95E), Color(0xFFB98237)],
-        ),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Color(0xFFE0C072)),
-      ),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        isMember
-                            ? context.t('vipMember')
-                            : context.t('notMemberYet'),
-                        maxLines: 2,
-                        softWrap: true,
-                        overflow: TextOverflow.visible,
-                        style: const TextStyle(
-                          color: Color(0xFF2B1D18),
-                          fontSize: 17,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF3C2B25).withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        isMember
-                            ? '${level.label} · ${context.t(level.nameKey)}'
-                            : context.t('nonMember'),
-                        style: const TextStyle(
-                          color: Color(0xFF4A2B11),
-                          fontSize: 11,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              FilledButton(
-                onPressed: () =>
-                    AppRoutes.push(context, AppRoutes.memberCenter),
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF4B3932),
-                  foregroundColor: Colors.white,
-                  minimumSize: const Size(86, 34),
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                ),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    isMember ? context.t('viewNow') : context.t('openNow'),
-                    maxLines: 1,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              _VipBannerItem(
-                icon: Icons.local_fire_department,
-                title: context.t('coinAmount'),
-                subtitle: '${user.coinBalance} ${context.t('coinUnit')}',
-              ),
-              const _LightDivider(),
-              _VipBannerItem(
-                icon: Icons.workspace_premium,
-                title: context.t('validUntil'),
-                subtitle: _memberExpireText(context, user),
-              ),
-              const _LightDivider(),
-              _VipBannerItem(
-                icon: Icons.all_inclusive,
-                title: context.t('coreBenefits'),
-                subtitle: isMember
-                    ? context.t('unlimitedWatch')
-                    : context.t('openToEnjoy'),
-              ),
-              const _LightDivider(),
-              _VipBannerItem(
-                icon: Icons.block,
-                title: context.t('adFree'),
-                subtitle: isMember ? context.t('opened') : context.t('unopened'),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _VipBannerItem extends StatelessWidget {
-  const _VipBannerItem({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: SizedBox(
-        height: 74,
-        child: Column(
-          children: [
-            Container(
-              width: 28,
-              height: 28,
-              decoration: BoxDecoration(
-                color: const Color(0xFF4A4244),
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: Icon(icon, color: const Color(0xFFE8C272), size: 16),
-            ),
-            const SizedBox(height: 5),
-            _ScaledBannerText(
-              text: title,
-              style: const TextStyle(
-                color: Color(0xFF6D5A50),
-                fontSize: 10,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            const SizedBox(height: 2),
-            _ScaledBannerText(
-              text: subtitle,
-              style: const TextStyle(
-                color: Color(0xFF2E2422),
-                fontSize: 10,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ScaledBannerText extends StatelessWidget {
-  const _ScaledBannerText({required this.text, required this.style});
-
-  final String text;
-  final TextStyle style;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        return SizedBox(
-          width: double.infinity,
-          height: 19,
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.center,
-            child: SizedBox(
-              width: constraints.maxWidth,
-              child: Text(
-                text,
-                softWrap: true,
-                overflow: TextOverflow.visible,
-                textAlign: TextAlign.center,
-                style: style.copyWith(height: 1.05),
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _LightDivider extends StatelessWidget {
-  const _LightDivider();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 1,
-      height: 56,
-      color: const Color(0xFFD8C29E).withValues(alpha: 0.45),
-    );
-  }
-}
-
-class _MemberLevel {
-  const _MemberLevel({
-    required this.label,
-    required this.nameKey,
-    required this.gradient,
-    required this.borderColor,
-    required this.shadowColor,
-    required this.titleColor,
-  });
-
-  final String label;
-  final String nameKey;
-  final LinearGradient gradient;
-  final Color borderColor;
-  final Color shadowColor;
-  final Color titleColor;
-
-  static _MemberLevel fromCoinBalance(int coinBalance) {
-    if (coinBalance >= 1000) {
-      return _v3;
-    }
-    if (coinBalance >= 100) {
-      return _v2;
-    }
-    return _v1;
-  }
-
-  static final _v1 = _MemberLevel(
-    label: 'V1',
-    nameKey: 'redMember',
-    gradient: const LinearGradient(
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-      colors: [Color(0xFF6B222B), Color(0xFF4A151B)],
-      stops: [0, 1],
-    ),
-    borderColor: Colors.white.withValues(alpha: 0.10),
-    shadowColor: Colors.transparent,
-    titleColor: AppTheme.brandGold,
-  );
-
-  static final _v2 = _MemberLevel(
-    label: 'V2',
-    nameKey: 'goldMember',
-    gradient: const LinearGradient(
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-      colors: [Color(0xFF8B5B3D), Color(0xFF68402D)],
-      stops: [0, 1],
-    ),
-    borderColor: Colors.white.withValues(alpha: 0.14),
-    shadowColor: Colors.transparent,
-    titleColor: Colors.white,
-  );
-
-  static final _v3 = _MemberLevel(
-    label: 'V3',
-    nameKey: 'blackGoldMember',
-    gradient: const LinearGradient(
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-      colors: [Color(0xFF3A1117), Color(0xFF2B0A0E)],
-      stops: [0, 1],
-    ),
-    borderColor: AppTheme.brandGold.withValues(alpha: 0.34),
-    shadowColor: Colors.transparent,
-    titleColor: AppTheme.brandGold,
-  );
-}
-
 String _accountText(BuildContext context, UserModel? user) {
   if (user == null) {
     return context.t('notLoggedIn');
@@ -528,17 +231,6 @@ String _accountText(BuildContext context, UserModel? user) {
     return user.emailMasked;
   }
   return user.mobileMasked.isNotEmpty ? user.mobileMasked : context.t('notBound');
-}
-
-String _memberExpireText(BuildContext context, UserModel user) {
-  if (!user.memberActive) {
-    return context.t('notOpened');
-  }
-  final expiredAt = user.memberExpiredAt;
-  if (expiredAt == null) {
-    return context.t('permanent');
-  }
-  return '${expiredAt.year}-${expiredAt.month.toString().padLeft(2, '0')}-${expiredAt.day.toString().padLeft(2, '0')}';
 }
 
 class _TopMiniButton extends StatelessWidget {
@@ -834,7 +526,7 @@ class _HistoryMiniCard extends StatelessWidget {
             if (showMeta) ...[
               const SizedBox(height: 6),
               Text(
-                BackendTextLocalizer.title(context, drama.displayTitle),
+                drama.displayTitle,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(

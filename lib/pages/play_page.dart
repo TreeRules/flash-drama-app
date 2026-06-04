@@ -409,7 +409,6 @@ class _PlayPageState extends State<PlayPage> {
                 onTap: () => _openActiveAd(_activeAd!),
                 onClose: _completePlaybackAd,
                 onEnded: _completePlaybackAd,
-                onSubscribe: _openMemberCenterForAd,
               ),
             ),
         ],
@@ -680,14 +679,6 @@ class _PlayPageState extends State<PlayPage> {
       _adCloseEnabled = false;
       _playing = true;
     });
-  }
-
-  Future<void> _openMemberCenterForAd() async {
-    await AppRoutes.push(context, AppRoutes.memberCenter);
-    if (!mounted || !_isMemberAdFree()) {
-      return;
-    }
-    _completePlaybackAd();
   }
 
   Future<void> _openActiveAd(PlaybackAdModel ad) async {
@@ -984,7 +975,6 @@ class _PlaybackAdOverlay extends StatelessWidget {
     required this.onTap,
     required this.onClose,
     required this.onEnded,
-    required this.onSubscribe,
   });
 
   final PlaybackAdModel ad;
@@ -993,7 +983,6 @@ class _PlaybackAdOverlay extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback onClose;
   final VoidCallback onEnded;
-  final VoidCallback onSubscribe;
 
   @override
   Widget build(BuildContext context) {
@@ -1091,32 +1080,6 @@ class _PlaybackAdOverlay extends StatelessWidget {
                               borderRadius: 0,
                               fit: BoxFit.contain,
                             ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-              Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    minWidth: 180,
-                    maxWidth: 220,
-                  ),
-                  child: FilledButton.icon(
-                    onPressed: onSubscribe,
-                    icon: const Icon(Icons.workspace_premium, size: 18),
-                    label: Text(
-                      context.t('memberAdFree'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: AppTheme.brandGold,
-                      foregroundColor: AppTheme.darkBg,
-                      minimumSize: const Size(0, 44),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
                     ),
                   ),
                 ),

@@ -5,7 +5,6 @@ import '../api/drama_api.dart';
 import '../core/app_routes.dart';
 import '../core/constants/app_theme.dart';
 import '../l10n/app_text.dart';
-import '../l10n/backend_text_localizer.dart';
 import '../models/drama_model.dart';
 import '../providers/favorite_provider.dart';
 import '../utils/data_converter.dart';
@@ -188,7 +187,7 @@ class _HeroHeader extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '《${BackendTextLocalizer.title(context, drama.displayTitle)}》',
+                  '《${drama.displayTitle}》',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.headlineSmall?.copyWith(

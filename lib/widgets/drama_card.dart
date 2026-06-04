@@ -161,7 +161,7 @@ class DramaCard extends StatelessWidget {
                       'favoriteAdded',
                     ).replaceFirst(
                       '{title}',
-                      BackendTextLocalizer.cachedTitle(drama.displayTitle),
+                      drama.displayTitle,
                     ),
                   );
                 },
