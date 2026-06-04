@@ -310,9 +310,9 @@ class _PlanTile extends StatelessWidget {
                   bottomRight: Radius.circular(9),
                 ),
               ),
-              child: const Text(
-                'Tahap',
-                style: TextStyle(
+              child: Text(
+                context.t('planLevel'),
+                style: const TextStyle(
                   color: Color(0xFF6B4B3C),
                   fontSize: 9,
                   fontWeight: FontWeight.w900,
@@ -324,7 +324,7 @@ class _PlanTile extends StatelessWidget {
             top: 12,
             left: 0,
             child: Text(
-              plan.displayName,
+              _planNameText(context, plan),
               style: TextStyle(
                 color: tone.titleColor,
                 fontSize: 22,
@@ -423,7 +423,7 @@ Future<void> _confirmDirectPayment(
         content: Text(
           context
               .t('confirmOpenMemberMessage')
-              .replaceFirst('{plan}', plan.displayName)
+              .replaceFirst('{plan}', _planNameText(context, plan))
               .replaceFirst(
                 '{days}',
                 context
@@ -480,6 +480,28 @@ Future<void> _startDirectPayment(
     return;
   }
   ToastUtil.show(context.t('memberOpenSuccess'));
+}
+
+String _planNameText(BuildContext context, MemberPlanModel plan) {
+  final name = plan.displayName.trim();
+  final normalized = name.toLowerCase();
+  if (plan.durationDays >= 330 ||
+      name.contains('年') ||
+      normalized.contains('year')) {
+    return context.t('yearMemberPlan');
+  }
+  if (plan.durationDays >= 80 ||
+      name.contains('季') ||
+      normalized.contains('season') ||
+      normalized.contains('quarter')) {
+    return context.t('seasonMemberPlan');
+  }
+  if (plan.durationDays >= 25 ||
+      name.contains('月') ||
+      normalized.contains('month')) {
+    return context.t('monthMemberPlan');
+  }
+  return name;
 }
 
 enum _PlanTone {
