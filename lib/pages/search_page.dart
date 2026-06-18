@@ -80,8 +80,46 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   Future<void> _clearSearchHistory() async {
+    if (_searchHistory.isEmpty) {
+      await _showNoSearchHistoryDialog();
+      return;
+    }
     setState(() => _searchHistory = const []);
     await CacheUtil.clearSearchHistory();
+  }
+
+  Future<void> _showNoSearchHistoryDialog() {
+    return showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: const Color(0xFF2A090D),
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          content: Text(
+            context.t('noSearchHistory'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 16,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          actionsAlignment: MainAxisAlignment.center,
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              style: TextButton.styleFrom(
+                foregroundColor: AppTheme.brandGold,
+              ),
+              child: Text(context.t('confirm')),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   @override
@@ -332,7 +370,7 @@ class _RecentSearchSection extends StatelessWidget {
             const Spacer(),
             IconButton(
               tooltip: context.t('clear'),
-              onPressed: history.isEmpty ? null : onClear,
+              onPressed: onClear,
               constraints: const BoxConstraints.tightFor(
                 width: 34,
                 height: 34,

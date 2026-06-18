@@ -1,4 +1,4 @@
-package com.example.flash_drama_app
+package com.shanran.flashdrama
 
 import android.content.Intent
 import android.net.Uri

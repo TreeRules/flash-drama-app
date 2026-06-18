@@ -23,6 +23,8 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
+  static const double _horizontalPadding = 16;
+
   final _refreshController = RefreshController();
   int? _selectedCategoryId;
   String _selectedCategoryName = '';
@@ -94,41 +96,42 @@ class _HomePageState extends State<HomePage> {
               return Column(
                 children: [
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 4, 0),
+                    padding: const EdgeInsets.fromLTRB(
+                      _horizontalPadding,
+                      14,
+                      _horizontalPadding,
+                      0,
+                    ),
                     child: Column(
                       children: [
                         const _HomeHeader(),
                         const SizedBox(height: 6),
-                        Padding(
-                          padding: const EdgeInsets.only(right: 12),
-                          child: _CategoryTabs(
-                            categories: categoryProvider.visibleCategories,
-                            selectedCategoryId: _selectedCategoryId,
-                            hotSelected: _hotSelected,
-                            onSelected: (id, name, hot) {
-                              final switchToken = ++_categorySwitchToken;
-                              setState(() {
-                                _selectedCategoryId = id;
-                                _selectedCategoryName = name;
-                                _hotSelected = hot;
-                                _categorySwitching = true;
-                              });
-                              final dramaProvider =
-                                  context.read<DramaProvider>();
-                              dramaProvider.refreshList(
-                                categoryId: hot ? null : id,
-                                keyword: '',
-                                hot: hot,
-                                showError: false,
-                              ).catchError((_) {}).whenComplete(() {
-                                if (!mounted ||
-                                    switchToken != _categorySwitchToken) {
-                                  return;
-                                }
-                                setState(() => _categorySwitching = false);
-                              });
-                            },
-                          ),
+                        _CategoryTabs(
+                          categories: categoryProvider.visibleCategories,
+                          selectedCategoryId: _selectedCategoryId,
+                          hotSelected: _hotSelected,
+                          onSelected: (id, name, hot) {
+                            final switchToken = ++_categorySwitchToken;
+                            setState(() {
+                              _selectedCategoryId = id;
+                              _selectedCategoryName = name;
+                              _hotSelected = hot;
+                              _categorySwitching = true;
+                            });
+                            final dramaProvider = context.read<DramaProvider>();
+                            dramaProvider.refreshList(
+                              categoryId: hot ? null : id,
+                              keyword: '',
+                              hot: hot,
+                              showError: false,
+                            ).catchError((_) {}).whenComplete(() {
+                              if (!mounted ||
+                                  switchToken != _categorySwitchToken) {
+                                return;
+                              }
+                              setState(() => _categorySwitching = false);
+                            });
+                          },
                         ),
                       ],
                     ),
@@ -172,9 +175,9 @@ class _HomePageState extends State<HomePage> {
                                         ScrollViewKeyboardDismissBehavior
                                             .onDrag,
                                     padding: const EdgeInsets.fromLTRB(
-                                      16,
+                                      _horizontalPadding,
                                       18,
-                                      16,
+                                      _horizontalPadding,
                                       104,
                                     ),
                                     children: [
@@ -322,7 +325,7 @@ class _SearchButton extends StatelessWidget {
       onPressed: onTap,
       padding: EdgeInsets.zero,
       alignment: Alignment.centerRight,
-      constraints: const BoxConstraints.tightFor(width: 24, height: 38),
+      constraints: const BoxConstraints.tightFor(width: 36, height: 36),
       icon: const Icon(
         Icons.search_rounded,
         color: Colors.white,

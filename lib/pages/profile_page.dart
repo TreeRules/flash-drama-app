@@ -734,7 +734,7 @@ class InteractionListPage extends StatelessWidget {
                     Expanded(
                       child: Center(
                         child: SizedBox(
-                          width: 188,
+                          width: double.infinity,
                           height: 52,
                           child: Theme(
                             data: ThemeData(
@@ -763,8 +763,12 @@ class InteractionListPage extends StatelessWidget {
                                 fontWeight: FontWeight.w900,
                               ),
                               tabs: [
-                                Tab(text: context.t('myLikes')),
-                                Tab(text: context.t('myFavorites')),
+                                _InteractionTabLabel(
+                                  text: context.t('myLikes'),
+                                ),
+                                _InteractionTabLabel(
+                                  text: context.t('myFavorites'),
+                                ),
                               ],
                             ),
                           ),
@@ -793,6 +797,25 @@ class InteractionListPage extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _InteractionTabLabel extends StatelessWidget {
+  const _InteractionTabLabel({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tab(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(text, maxLines: 1),
         ),
       ),
     );

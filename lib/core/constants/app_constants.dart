@@ -18,7 +18,7 @@ class AppConstants {
     if (defined.isNotEmpty) {
       return defined;
     }
-    return 'http://192.168.2.127:9090';
+    return 'http://192.168.0.110:9090';
   }
 
   static String resolveResourceUrl(String url) {
