@@ -138,8 +138,8 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
       ToastUtil.show(AppText.cached('enterNewPasswordConfirm'));
       return;
     }
-    if (password.length < 8) {
-      ToastUtil.show(AppText.cached('passwordMin8'));
+    if (password.length < 6) {
+      ToastUtil.show(AppText.cached('passwordMin6'));
       return;
     }
     if (password != confirmPassword) {
@@ -253,7 +253,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                       _ResetField(
                         controller: _passwordController,
                         icon: Icons.lock_outline,
-                        hintText: context.t('newPasswordHint8'),
+                        hintText: context.t('newPasswordHint6'),
                         obscureText: _obscurePassword,
                         suffix: IconButton(
                           tooltip: _obscurePassword

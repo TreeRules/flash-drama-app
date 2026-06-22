@@ -4669,3 +4669,4 @@ class AppText {
 extension AppTextContext on BuildContext {
   String t(String key) => AppText.of(watch<LanguageProvider>().current, key);
 }
+      'newPasswordHint6': '请输入新密码（至少 6 位）',
